@@ -90,10 +90,12 @@ object SpeedZone {
             val r = d.readUnsignedShort().toFloat()
             val p = Place(lat, lon, kind, r)
             // Joy radiusi qamrab olgan barcha katakchalarga qo'shamiz
-            val span = Math.ceil(r / 111_000.0 / CELL).toInt() + 1
+            // (uzunlik bo'yicha gradus qisqaroq — shuning uchun alohida hisoblanadi)
+            val spanLat = Math.ceil(r / 111_000.0 / CELL).toInt() + 1
+            val spanLon = Math.ceil(r / (111_000.0 * Math.cos(Math.toRadians(lat))) / CELL).toInt() + 1
             val ca = Math.floor(lat / CELL).toLong()
             val cb = Math.floor(lon / CELL).toLong()
-            for (x in -span..span) for (y in -span..span) {
+            for (x in -spanLat..spanLat) for (y in -spanLon..spanLon) {
                 val k = ((ca + x) shl 32) xor ((cb + y) and 0xffffffffL)
                 pl.getOrPut(k) { ArrayList(2) }.add(p)
             }
@@ -118,6 +120,16 @@ object SpeedZone {
         return tmp[0]
     }
 
+    /** Nima sababdan shu hudud tanlangani (Diagnostika uchun). */
+    @Volatile var reason: String = "—"
+        private set
+
+    private var pending: Zone? = null
+    private var pendingCount = 0
+
+    /** Shaharcha / tuman markazida "shahar" faqat markazga yaqin qismda (chekkalari — aholi punkti). */
+    private const val TOWN_CORE_M = 1300f
+
     /** Har GPS nuqtasida (asosiy oqimda, juda tez — faqat yaqin katakchalar tekshiriladi). */
     fun onLocation(loc: Location) {
         val pl = places ?: return
@@ -126,9 +138,16 @@ object SpeedZone {
         val lon = loc.longitude
         var city = false
         var settle = false
+        var why = ""
         pl[key(lat, lon)]?.forEach { p ->
-            if (dist(lat, lon, p.lat, p.lon) <= p.r) {
-                if (p.kind == 1) city = true else settle = true
+            val d = dist(lat, lon, p.lat, p.lon)
+            if (d > p.r) return@forEach
+            // Eski xarita faylida shaharcha ham "1" — radiusi kichik bo'lsa shaharcha deb hisoblaymiz
+            val isTown = p.kind == 3 || (p.kind == 1 && p.r < 3500f)
+            when {
+                p.kind == 1 && !isTown -> { city = true; why = "shahar markazidan ${d.toInt()} m (radius ${p.r.toInt()} m)" }
+                isTown && d <= TOWN_CORE_M -> { city = true; why = "shaharcha markazidan ${d.toInt()} m" }
+                else -> { settle = true; if (!city) why = "aholi punkti markazidan ${d.toInt()} m (radius ${p.r.toInt()} m)" }
             }
         }
         var highway = false
@@ -151,10 +170,25 @@ object SpeedZone {
             highway -> Zone.HIGHWAY
             else -> Zone.OPEN
         }
-        if (z != zone) {
-            zone = z
-            onChange?.invoke(z)
+        if (z == zone) {
+            pendingCount = 0
+            return
         }
+        // GPS sakrashlaridan himoya: yangi hudud 3 marta ketma-ket (~1.5 s) tasdiqlansa o'zgaradi
+        if (z == pending) pendingCount++ else {
+            pending = z
+            pendingCount = 1
+        }
+        if (zone != null && pendingCount < 3) return
+        zone = z
+        pendingCount = 0
+        reason = when (z) {
+            Zone.HIGHWAY -> "trassadan 70 m ichida"
+            Zone.OPEN -> "yaqinda aholi punkti yo'q"
+            else -> why
+        }
+        Diag.log("Hudud: ${z.label} (${z.limit}) — $reason · ${"%.5f".format(lat)},${"%.5f".format(lon)}")
+        onChange?.invoke(z)
     }
 
     /** Internet bo'lsa — haftada bir marta yangi xaritani yuklab olish (o'zgarmagan bo'lsa yuklanmaydi). */

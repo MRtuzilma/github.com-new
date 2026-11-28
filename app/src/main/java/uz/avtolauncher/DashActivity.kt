@@ -614,6 +614,7 @@ class DashActivity : Activity() {
     }
 
     override fun onStop() {
+        Trip.flush(applicationContext)
         // GPS to'xtatilmaydi: video butun ekranda yoki boshqa ilova ochiq bo'lsa ham
         // tezlik va masofa hisoblanib turadi (launcher qaytganda spidometr darhol ishlaydi)
         handler.removeCallbacks(themeCheck)
@@ -645,6 +646,7 @@ class DashActivity : Activity() {
     }
 
     override fun onDestroy() {
+        Trip.flush(applicationContext)
         if (webAway) FullVideoActivity.Link.close()
         stopGps()
         handler.removeCallbacks(webWatch)
@@ -1164,7 +1166,7 @@ class DashActivity : Activity() {
     private fun showDiag() {
         val mw = if (Build.VERSION.SDK_INT >= 24) isInMultiWindowMode else false
         val head = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\n" +
-                "Oflayn xarita: ${SpeedZone.info}\n" + "Ekran bo'lingan: ${if (mw) "ha" else "yo'q"} · Navigator: ${Slots.navigatorPackage(this) ?: "yo'q"}\n" +
+                "Oflayn xarita: ${SpeedZone.info}\n" + "Hudud: ${SpeedZone.zone?.label ?: "—"} — ${SpeedZone.reason}\n" + "Ekran bo'lingan: ${if (mw) "ha" else "yo'q"} · Navigator: ${Slots.navigatorPackage(this) ?: "yo'q"}\n" +
                 "Ilova versiyasi: " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }) + "\n\n"
         val tv = TextView(this).apply {
             text = head + Diag.text().ifEmpty { "(hali yozuv yo'q)" }

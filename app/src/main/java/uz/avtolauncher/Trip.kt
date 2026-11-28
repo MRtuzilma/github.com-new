@@ -29,24 +29,69 @@ object Trip {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("trip", Context.MODE_PRIVATE)
 
-    private fun today(): Long = System.currentTimeMillis() / 86_400_000L
+    /** Mahalliy (O'zbekiston vaqti bo'yicha) kun raqami — "Bugun" yarim tunda yangilanadi. */
+    private fun today(): Long {
+        val now = System.currentTimeMillis()
+        return (now + java.util.TimeZone.getDefault().getOffset(now)) / 86_400_000L
+    }
+
+    // Har GPS nuqtasida diskka yozish planshetni sekinlashtirardi — endi xotirada yig'ib,
+    // har 10 soniyada (yoki launcher yopilganda) bir marta yoziladi.
+    private var pendKm = 0.0
+    private var pendMs = 0L
+    private var pendMax = 0f
+    private var lastFlush = 0L
+    private var lastFixMem = 0L
+
+    @Synchronized
+    fun flush(ctx: Context) {
+        lastFlush = System.currentTimeMillis()
+        if (pendKm <= 0.0 && pendMs == 0L && pendMax == 0f) return
+        val km = pendKm
+        val p = prefs(ctx)
+        val day = today()
+        val todayKm = if (p.getLong("today_day", -1) == day) p.getFloat("today_km", 0f) else 0f
+        p.edit()
+            .putFloat("total_km", (p.getFloat("total_km", 0f) + km).toFloat())
+            .putFloat("trip_km", (p.getFloat("trip_km", 0f) + km).toFloat())
+            .putLong("today_day", day)
+            .putFloat("today_km", (todayKm + km).toFloat())
+            .putLong("moving_ms", p.getLong("moving_ms", 0L) + pendMs)
+            .putFloat("max_kmh", maxOf(p.getFloat("max_kmh", 0f), pendMax))
+            .putLong("last_fix", lastFixMem)
+            .apply()
+        if (km > 0) addDaily(ctx, km)
+        pendKm = 0.0
+        pendMs = 0L
+        pendMax = 0f
+    }
 
     fun stats(ctx: Context): Stats {
         val p = prefs(ctx)
         if (!p.contains("trip_start")) p.edit().putLong("trip_start", System.currentTimeMillis()).apply()
-        val todayKm = if (p.getLong("today_day", -1) == today()) p.getFloat("today_km", 0f).toDouble() else 0.0
+        // Diskdagi qiymatlar + hali yozilmagan (xotiradagi) qism — diskka yozmasdan, tez
+        val pk: Double
+        val pm: Long
+        val px: Float
+        synchronized(this) {
+            pk = pendKm
+            pm = pendMs
+            px = pendMax
+        }
+        val todayKm = (if (p.getLong("today_day", -1) == today()) p.getFloat("today_km", 0f).toDouble() else 0.0) + pk
         return Stats(
-            totalKm = p.getFloat("total_km", 0f).toDouble(),
-            tripKm = p.getFloat("trip_km", 0f).toDouble(),
+            totalKm = p.getFloat("total_km", 0f).toDouble() + pk,
+            tripKm = p.getFloat("trip_km", 0f).toDouble() + pk,
             todayKm = todayKm,
-            movingMs = p.getLong("moving_ms", 0L),
-            maxKmh = p.getFloat("max_kmh", 0f),
+            movingMs = p.getLong("moving_ms", 0L) + pm,
+            maxKmh = maxOf(p.getFloat("max_kmh", 0f), px),
             tripStart = p.getLong("trip_start", System.currentTimeMillis())
         )
     }
 
     /** Yangi safar (mashina yonib, Bluetooth ulanganda yoki qo'lda). */
     fun reset(ctx: Context) {
+        flush(ctx)
         last = null
         prefs(ctx).edit()
             .putFloat("trip_km", 0f)
@@ -66,10 +111,9 @@ object Trip {
 
     fun onLocation(ctx: Context, loc: Location) {
         // Mashina 30 daqiqadan ko'p turgan bo'lsa (o'chirilgan) — yangi safar boshlanadi
-        val p0 = prefs(ctx)
-        val lastFix = p0.getLong("last_fix", 0L)
+        val lastFix = if (lastFixMem > 0) lastFixMem else prefs(ctx).getLong("last_fix", 0L)
         if (lastFix > 0 && System.currentTimeMillis() - lastFix > 30 * 60 * 1000L) reset(ctx)
-        p0.edit().putLong("last_fix", System.currentTimeMillis()).apply()
+        lastFixMem = System.currentTimeMillis()
         val prev = last
         val kmh = if (loc.hasSpeed()) loc.speed * 3.6f else 0f
         if (loc.hasAccuracy() && loc.accuracy > MAX_ACCURACY_M) return
@@ -82,18 +126,12 @@ object Trip {
         val km = prev.distanceTo(loc) / 1000.0
         if (km > dt / 1000.0 * 0.07) return // 250 km/soatdan tez "sakrash" — GPS xatosi
 
-        val p = prefs(ctx)
-        val day = today()
-        val todayKm = if (p.getLong("today_day", -1) == day) p.getFloat("today_km", 0f) else 0f
-        p.edit()
-            .putFloat("total_km", (p.getFloat("total_km", 0f) + km).toFloat())
-            .putFloat("trip_km", (p.getFloat("trip_km", 0f) + km).toFloat())
-            .putLong("today_day", day)
-            .putFloat("today_km", (todayKm + km).toFloat())
-            .putLong("moving_ms", p.getLong("moving_ms", 0L) + dt)
-            .putFloat("max_kmh", maxOf(p.getFloat("max_kmh", 0f), kmh))
-            .apply()
-        addDaily(ctx, km)
+        synchronized(this) {
+            pendKm += km
+            pendMs += dt
+            pendMax = maxOf(pendMax, kmh)
+        }
+        if (System.currentTimeMillis() - lastFlush > 10_000) flush(ctx)
     }
 
     // =================== Kunlik tarix (diagramma uchun) ===================
@@ -111,6 +149,7 @@ object Trip {
 
     /** Kunlik yurilgan yo'l: "yyyy-MM-dd" → km. */
     fun daily(ctx: Context): Map<String, Float> {
+        flush(ctx)
         val h = history(ctx)
         // Birinchi marta: bugungi hisobni tarixga ko'chiramiz
         if (h.all.isEmpty()) {
