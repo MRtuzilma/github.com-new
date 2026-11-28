@@ -4,7 +4,7 @@
 Natija: app/src/main/assets/uz_map.bin
   "UZM1"
   int32 n_places; n_places * (int32 lat*1e6, int32 lon*1e6, uint8 kind, uint16 radius_m)
-     kind: 1=shahar, 2=aholi punkti
+     kind: 1=shahar (city), 2=aholi punkti, 3=shaharcha/tuman markazi (town)
   int32 n_road;   n_road * (int32 lat*1e6, int32 lon*1e6)   — trassa nuqtalari (har ~120 m)
 Hammasi big-endian.
 """
@@ -41,7 +41,7 @@ def radius(tags):
     if p == "city":
         return 1, int(min(15000, max(3500, 600 + 7 * math.sqrt(pop)))) if pop else 4000
     if p == "town":
-        return 1, int(min(5000, max(1500, 600 + 7 * math.sqrt(pop)))) if pop else 2000
+        return 3, int(min(5000, max(1500, 600 + 7 * math.sqrt(pop)))) if pop else 2000
     if p == "village":
         return 2, int(min(1500, max(600, 300 + 6 * math.sqrt(pop)))) if pop else 700
     return 2, 400  # hamlet
