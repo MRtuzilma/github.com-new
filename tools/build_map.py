@@ -112,12 +112,64 @@ def residential():
     print("turar-joy hududlari:", len(rings), "->", len(out), "nuqta:", sum(len(x) for x in out))
     return out
 
-def main(out):
-    places = overpass('[out:json][timeout:900];' + AREA +
-                      'node(area.uz)[place~"^(city|town|village|hamlet)$"];out;')["elements"]
+def from_pbf(path):
+    """Geofabrik O'zbekiston fayli (barqaror, Overpass'ga bog'liq emas)."""
+    import osmium
+
+    places, ways, rings = [], [], []
+
+    class H(osmium.SimpleHandler):
+        def node(self, n):
+            p = n.tags.get("place")
+            if p in ("city", "town", "village", "hamlet"):
+                places.append({"lat": n.location.lat, "lon": n.location.lon,
+                               "tags": {k.k: k.v for k in n.tags}})
+
+        def way(self, w):
+            if w.tags.get("highway") in ("motorway", "trunk"):
+                try:
+                    ways.append({"geometry": [{"lat": nd.lat, "lon": nd.lon} for nd in w.nodes]})
+                except Exception:
+                    pass
+
+        def area(self, a):
+            if a.tags.get("landuse") == "residential":
+                for outer in a.outer_rings():
+                    try:
+                        rings.append([(nd.lat, nd.lon) for nd in outer])
+                    except Exception:
+                        pass
+
+    H().apply_file(path, locations=True)
+    return places, ways, rings
+
+def finish_polys(rings):
+    out = []
+    for r in rings:
+        if len(r) >= 2 and r[0] == r[-1]:
+            r = r[:-1]
+        if len(r) < 3 or area_m2(r) < 8000:   # 0.8 ga dan kichik bo'laklar kerak emas
+            continue
+        far = max(range(len(r)), key=lambda i: (r[i][0] - r[0][0]) ** 2 + (r[i][1] - r[0][1]) ** 2)
+        if far == 0:
+            continue
+        s = simplify(r[:far + 1], 15.0)[:-1] + simplify(r[far:] + [r[0]], 15.0)[:-1]
+        if len(s) >= 3:
+            out.append(s[:65535])
+    print("turar-joy hududlari:", len(rings), "->", len(out), "nuqta:", sum(len(x) for x in out))
+    return out
+
+def main(out, pbf=None):
+    if pbf:
+        places, roads, rings = from_pbf(pbf)
+        polys = finish_polys(rings)
+    else:
+        places = overpass('[out:json][timeout:900];' + AREA +
+                          'node(area.uz)[place~"^(city|town|village|hamlet)$"];out;')["elements"]
+        roads = overpass('[out:json][timeout:900];' + AREA +
+                         'way(area.uz)[highway~"^(motorway|trunk)$"];out geom;')["elements"]
+        polys = residential()
     print("aholi punktlari:", len(places))
-    roads = overpass('[out:json][timeout:900];' + AREA +
-                     'way(area.uz)[highway~"^(motorway|trunk)$"];out geom;')["elements"]
     print("trassa bo'laklari:", len(roads))
 
     prec = []
@@ -142,8 +194,6 @@ def main(out):
                 pts.add((int(round(la * 1e4)) * 100, int(round(lo * 1e4)) * 100))
     print("trassa nuqtalari:", len(pts))
 
-    polys = residential()
-
     with open(out, "wb") as f:
         f.write(b"UZM2")
         f.write(struct.pack(">i", len(prec)))
@@ -157,8 +207,9 @@ def main(out):
             f.write(struct.pack(">H", len(poly)))
             for la, lo in poly:
                 f.write(struct.pack(">ii", int(round(la * 1e6)), int(round(lo * 1e6))))
-    if len(prec) < 1000 or len(pts) < 1000:
+    if len(prec) < 1000 or len(pts) < 1000 or (pbf and len(polys) < 1000):
         raise SystemExit("ma'lumot juda kam — xato bo'lishi mumkin")
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "app/src/main/assets/uz_map.bin")
+    main(sys.argv[1] if len(sys.argv) > 1 else "app/src/main/assets/uz_map2.bin",
+         sys.argv[2] if len(sys.argv) > 2 else None)

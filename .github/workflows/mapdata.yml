@@ -17,7 +17,10 @@ jobs:
       - name: OpenStreetMap'dan yuklab olish
         run: |
           mkdir -p app/src/main/assets
-          python3 tools/build_map.py app/src/main/assets/uz_map2.bin
+          pip install --break-system-packages osmium || pip install osmium
+          curl -fL --retry 5 -o /tmp/uz.osm.pbf https://download.geofabrik.de/asia/uzbekistan-latest.osm.pbf
+          ls -la /tmp/uz.osm.pbf
+          python3 tools/build_map.py app/src/main/assets/uz_map2.bin /tmp/uz.osm.pbf
           ls -la app/src/main/assets
       - name: Saqlash
         run: |
