@@ -33,8 +33,8 @@ object SpeedZone {
     var onChange: ((Zone) -> Unit)? = null
 
     private const val UPDATE_URL =
-        "https://raw.githubusercontent.com/MRtuzilma/github.com-new/main/app/src/main/assets/uz_map.bin"
-    private const val FILE = "uz_map.bin"
+        "https://raw.githubusercontent.com/MRtuzilma/github.com-new/main/app/src/main/assets/uz_map2.bin"
+    private const val FILE = "uz_map2.bin"
 
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -44,6 +44,13 @@ object SpeedZone {
     private class Place(val lat: Double, val lon: Double, val kind: Int, val r: Float)
     @Volatile private var places: HashMap<Long, MutableList<Place>>? = null
     @Volatile private var roads: HashMap<Long, MutableList<DoubleArray>>? = null
+
+    // Turar-joy hududlari (ko'pburchaklar): mikrogradusda tekis massivlar
+    private class Polys(
+        val start: IntArray, val lat: IntArray, val lon: IntArray,
+        val grid: HashMap<Long, IntArray>
+    )
+    @Volatile private var polys: Polys? = null
     @Volatile var info: String = "xarita yuklanmagan"
         private set
     private var loading = false
@@ -80,7 +87,8 @@ object SpeedZone {
         val d = DataInputStream(input.buffered(64 * 1024))
         val magic = ByteArray(4)
         d.readFully(magic)
-        require(String(magic) == "UZM1")
+        val ver = String(magic)
+        require(ver == "UZM1" || ver == "UZM2")
         val np = d.readInt()
         val pl = HashMap<Long, MutableList<Place>>()
         for (i in 0 until np) {
@@ -107,9 +115,37 @@ object SpeedZone {
             val lon = d.readInt() / 1e6
             rd.getOrPut(key(lat, lon)) { ArrayList(8) }.add(doubleArrayOf(lat, lon))
         }
+        var npoly = 0
+        var pg: Polys? = null
+        if (ver == "UZM2") {
+            npoly = d.readInt()
+            val start = IntArray(npoly + 1)
+            val la = ArrayList<Int>(npoly * 12)
+            val lo = ArrayList<Int>(npoly * 12)
+            val cells = HashMap<Long, ArrayList<Int>>()
+            for (i in 0 until npoly) {
+                val n = d.readUnsignedShort()
+                start[i] = la.size
+                var minA = Int.MAX_VALUE; var maxA = Int.MIN_VALUE; var minO = Int.MAX_VALUE; var maxO = Int.MIN_VALUE
+                for (j in 0 until n) {
+                    val a = d.readInt(); val o = d.readInt()
+                    la.add(a); lo.add(o)
+                    if (a < minA) minA = a; if (a > maxA) maxA = a
+                    if (o < minO) minO = o; if (o > maxO) maxO = o
+                }
+                val a0 = Math.floor(minA / 1e6 / CELL).toLong(); val a1 = Math.floor(maxA / 1e6 / CELL).toLong()
+                val o0 = Math.floor(minO / 1e6 / CELL).toLong(); val o1 = Math.floor(maxO / 1e6 / CELL).toLong()
+                for (x in a0..a1) for (y in o0..o1) cells.getOrPut((x shl 32) xor (y and 0xffffffffL)) { ArrayList(4) }.add(i)
+            }
+            start[npoly] = la.size
+            val grid = HashMap<Long, IntArray>(cells.size * 2)
+            for ((k, v) in cells) grid[k] = v.toIntArray()
+            pg = Polys(start, la.toIntArray(), lo.toIntArray(), grid)
+        }
         places = pl
         roads = rd
-        info = "$np aholi punkti, $nr trassa nuqtasi ($src)"
+        polys = pg
+        info = "$np aholi punkti, $nr trassa nuqtasi, $npoly turar-joy hududi ($src)"
         Diag.log("Oflayn xarita: $info")
     }
 
@@ -139,16 +175,36 @@ object SpeedZone {
         var city = false
         var settle = false
         var why = ""
+        val pg = polys
+        // Aniq usul: biz turar-joy hududi (uylar) ichidamizmi — xaritadagi haqiqiy chegara bo'yicha
+        val inHomes = pg != null && insideResidential(pg, lat, lon)
+        val homesNearby = pg != null && pg.grid.containsKey(key(lat, lon))
         pl[key(lat, lon)]?.forEach { p ->
             val d = dist(lat, lon, p.lat, p.lon)
             if (d > p.r) return@forEach
-            // Eski xarita faylida shaharcha ham "1" — radiusi kichik bo'lsa shaharcha deb hisoblaymiz
             val isTown = p.kind == 3 || (p.kind == 1 && p.r < 3500f)
-            when {
-                p.kind == 1 && !isTown -> { city = true; why = "shahar markazidan ${d.toInt()} m (radius ${p.r.toInt()} m)" }
-                isTown && d <= TOWN_CORE_M -> { city = true; why = "shaharcha markazidan ${d.toInt()} m" }
-                else -> { settle = true; if (!city) why = "aholi punkti markazidan ${d.toInt()} m (radius ${p.r.toInt()} m)" }
+            val isCity = p.kind == 1 && !isTown
+            if (pg == null) {
+                // Eski xarita (chegarasiz) — markazdan masofa bo'yicha taxminiy
+                when {
+                    isCity -> { city = true; why = "shahar markazidan ${d.toInt()} m" }
+                    isTown && d <= TOWN_CORE_M -> { city = true; why = "shaharcha markazidan ${d.toInt()} m" }
+                    else -> { settle = true; if (!city) why = "aholi punkti markazidan ${d.toInt()} m" }
+                }
+                return@forEach
             }
+            when {
+                // Shahar ichida: uylar orasida yoki markaziy qismida (do'konlar, bog'lar ham shahar)
+                isCity && (inHomes || d <= p.r * 0.6f) -> { city = true; why = "shahar ichida (markazdan ${d.toInt()} m)" }
+                isTown && (inHomes || d <= 800f) -> { city = true; why = "shahar / tuman markazi ichida (markazdan ${d.toInt()} m)" }
+                inHomes -> { settle = true; if (!city) why = "aholi punkti uylari orasida" }
+                // Xaritada uylari chizilmagan qishloq — markazga yaqin bo'lsa aholi punkti
+                !homesNearby && !isCity && !isTown && d <= 500f -> { settle = true; if (!city) why = "qishloq markazidan ${d.toInt()} m" }
+            }
+        }
+        if (!city && !settle && inHomes) {
+            settle = true
+            why = "turar-joy hududi ichida"
         }
         var highway = false
         if (!city && !settle) {
@@ -189,6 +245,30 @@ object SpeedZone {
         }
         Diag.log("Hudud: ${z.label} (${z.limit}) — $reason · ${"%.5f".format(lat)},${"%.5f".format(lon)}")
         onChange?.invoke(z)
+    }
+
+    /** Nuqta biror turar-joy ko'pburchagi ichidami (nur kesish usuli). */
+    private fun insideResidential(pg: Polys, lat: Double, lon: Double): Boolean {
+        val ids = pg.grid[key(lat, lon)] ?: return false
+        val y = (lat * 1e6).toLong()
+        val x = (lon * 1e6).toLong()
+        for (id in ids) {
+            val s0 = pg.start[id]
+            val s1 = pg.start[id + 1]
+            var inside = false
+            var j = s1 - 1
+            for (i in s0 until s1) {
+                val yi = pg.lat[i].toLong(); val xi = pg.lon[i].toLong()
+                val yj = pg.lat[j].toLong(); val xj = pg.lon[j].toLong()
+                if ((yi > y) != (yj > y)) {
+                    val xCross = xi + (xj - xi).toDouble() * (y - yi) / (yj - yi).toDouble()
+                    if (x < xCross) inside = !inside
+                }
+                j = i
+            }
+            if (inside) return true
+        }
+        return false
     }
 
     /** Internet bo'lsa — haftada bir marta yangi xaritani yuklab olish (o'zgarmagan bo'lsa yuklanmaydi). */

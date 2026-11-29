@@ -102,7 +102,11 @@ def residential():
             r = r[:-1]
         if len(r) < 3 or area_m2(r) < 8000:   # 0.8 ga dan kichik bo'laklar kerak emas
             continue
-        s = simplify(r + [r[0]], 15.0)[:-1]
+        # Yopiq halqa: eng uzoq nuqtada ikkiga bo'lib soddalashtiramiz
+        far = max(range(len(r)), key=lambda i: (r[i][0] - r[0][0]) ** 2 + (r[i][1] - r[0][1]) ** 2)
+        if far == 0:
+            continue
+        s = simplify(r[:far + 1], 15.0)[:-1] + simplify(r[far:] + [r[0]], 15.0)[:-1]
         if len(s) >= 3:
             out.append(s[:65535])
     print("turar-joy hududlari:", len(rings), "->", len(out), "nuqta:", sum(len(x) for x in out))
