@@ -15,6 +15,12 @@ android {
         versionName = "6.2"
     }
 
+    // Eski formatdagi xarita (uz_map.bin) faqat eski versiyalar internetdan yuklashi uchun omborda turadi —
+    // ilovaga qo'shilmaydi (yangi versiya uz_map2.bin dan foydalanadi)
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!uz_map.bin"
+    }
+
     // Doimiy sinov imzosi: har bir yangi versiya eskisining ustidan o'rnatiladi.
     // (Sotishdan oldin alohida, maxfiy release kaliti qo'yiladi.)
     signingConfigs {

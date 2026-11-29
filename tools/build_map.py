@@ -18,7 +18,7 @@ SERVERS = ["https://overpass-api.de/api/interpreter",
 
 def overpass(q):
     last = None
-    for attempt in range(4):
+    for attempt in range(8):
         for s in SERVERS:
             try:
                 data = urllib.parse.urlencode({"data": q}).encode()
@@ -28,7 +28,7 @@ def overpass(q):
             except Exception as e:
                 last = e
                 print("xato", s, e, file=sys.stderr)
-                time.sleep(20)
+                time.sleep(30)
     raise last
 
 AREA = 'area["ISO3166-1"="UZ"][admin_level=2]->.uz;'
