@@ -17,12 +17,12 @@ jobs:
       - name: OpenStreetMap'dan yuklab olish
         run: |
           mkdir -p app/src/main/assets
-          python3 tools/build_map.py app/src/main/assets/uz_map.bin
+          python3 tools/build_map.py app/src/main/assets/uz_map2.bin
           ls -la app/src/main/assets
       - name: Saqlash
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add app/src/main/assets/uz_map.bin
+          git add app/src/main/assets/uz_map2.bin
           git commit -m "Oflayn xarita: O'zbekiston aholi punktlari va trassalar (OSM)" || echo "o'zgarish yo'q"
           git push
