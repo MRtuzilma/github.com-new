@@ -6,6 +6,8 @@ Natija: app/src/main/assets/uz_map.bin
   int32 n_places; n_places * (int32 lat*1e6, int32 lon*1e6, uint8 kind, uint16 radius_m)
      kind: 1=shahar (city), 2=aholi punkti, 3=shaharcha/tuman markazi (town)
   int32 n_road;   n_road * (int32 lat*1e6, int32 lon*1e6)   — trassa nuqtalari (har ~120 m)
+  (UZM2 da qo'shimcha) int32 n_poly; har biri: uint16 n, n * (int32 lat*1e6, int32 lon*1e6)
+     — turar-joy hududlari (landuse=residential) chegaralari, soddalashtirilgan
 Hammasi big-endian.
 """
 import json, math, struct, sys, time, urllib.parse, urllib.request
@@ -46,6 +48,66 @@ def radius(tags):
         return 2, int(min(1500, max(600, 300 + 6 * math.sqrt(pop)))) if pop else 700
     return 2, 400  # hamlet
 
+def simplify(pts, tol):
+    """Douglas-Peucker (metrlarda, taxminiy)."""
+    if len(pts) < 4:
+        return pts
+    lat0 = math.radians(pts[0][0])
+    kx = 111320.0 * math.cos(lat0)
+    ky = 110540.0
+    P = [((p[1]) * kx, (p[0]) * ky) for p in pts]
+    keep = [False] * len(P)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(P) - 1)]
+    while stack:
+        a, b = stack.pop()
+        ax, ay = P[a]; bx, by = P[b]
+        dx, dy = bx - ax, by - ay
+        L = math.hypot(dx, dy) or 1e-9
+        best, bi = -1, -1
+        for i in range(a + 1, b):
+            px, py = P[i]
+            d = abs(dy * px - dx * py + bx * ay - by * ax) / L
+            if d > best:
+                best, bi = d, i
+        if best > tol:
+            keep[bi] = True
+            stack.append((a, bi)); stack.append((bi, b))
+    return [p for p, k in zip(pts, keep) if k]
+
+def area_m2(pts):
+    lat0 = math.radians(pts[0][0])
+    kx = 111320.0 * math.cos(lat0); ky = 110540.0
+    s = 0.0
+    for (la1, lo1), (la2, lo2) in zip(pts, pts[1:] + pts[:1]):
+        s += (lo1 * kx) * (la2 * ky) - (lo2 * kx) * (la1 * ky)
+    return abs(s) / 2
+
+def residential():
+    res = overpass('[out:json][timeout:1500][maxsize:2000000000];' + AREA +
+                   '(way(area.uz)[landuse=residential];relation(area.uz)[landuse=residential];);out geom;')["elements"]
+    rings = []
+    for e in res:
+        if e["type"] == "way":
+            g = e.get("geometry") or []
+            if len(g) >= 4:
+                rings.append([(p["lat"], p["lon"]) for p in g])
+        else:
+            for m in e.get("members", []):
+                if m.get("role") == "outer" and m.get("geometry") and len(m["geometry"]) >= 4:
+                    rings.append([(p["lat"], p["lon"]) for p in m["geometry"]])
+    out = []
+    for r in rings:
+        if r[0] == r[-1]:
+            r = r[:-1]
+        if len(r) < 3 or area_m2(r) < 8000:   # 0.8 ga dan kichik bo'laklar kerak emas
+            continue
+        s = simplify(r + [r[0]], 15.0)[:-1]
+        if len(s) >= 3:
+            out.append(s[:65535])
+    print("turar-joy hududlari:", len(rings), "->", len(out), "nuqta:", sum(len(x) for x in out))
+    return out
+
 def main(out):
     places = overpass('[out:json][timeout:900];' + AREA +
                       'node(area.uz)[place~"^(city|town|village|hamlet)$"];out;')["elements"]
@@ -76,14 +138,21 @@ def main(out):
                 pts.add((int(round(la * 1e4)) * 100, int(round(lo * 1e4)) * 100))
     print("trassa nuqtalari:", len(pts))
 
+    polys = residential()
+
     with open(out, "wb") as f:
-        f.write(b"UZM1")
+        f.write(b"UZM2")
         f.write(struct.pack(">i", len(prec)))
         for la, lo, k, r in prec:
             f.write(struct.pack(">iiBH", la, lo, k, r))
         f.write(struct.pack(">i", len(pts)))
         for la, lo in sorted(pts):
             f.write(struct.pack(">ii", la, lo))
+        f.write(struct.pack(">i", len(polys)))
+        for poly in polys:
+            f.write(struct.pack(">H", len(poly)))
+            for la, lo in poly:
+                f.write(struct.pack(">ii", int(round(la * 1e6)), int(round(lo * 1e6))))
     if len(prec) < 1000 or len(pts) < 1000:
         raise SystemExit("ma'lumot juda kam — xato bo'lishi mumkin")
 
