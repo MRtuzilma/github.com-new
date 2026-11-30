@@ -418,6 +418,8 @@ class DashActivity : Activity() {
         web = findViewById(R.id.web)
         watchSystemBars()
         MainActivity.carKey = { runOnUiThread { carKeyToggle() } }
+        VoiceService.onCommand = { cmd -> runOnUiThread { handleVoice(cmd) } }
+        Slots.onVoiceToggle = { toggleVoice() }
         root.post { registerCarBt() }
         (web as? BgWebView)?.keepAlive = { bgPlayEnabled() && ytPlaying }
         dashControls = VideoControls(this, { web }, YT_PREV_JS, YT_NEXT_JS, YT_PLAY_JS, YT_PAUSE_JS).also {
@@ -557,6 +559,7 @@ class DashActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(batteryReceiver, filter)
         handler.post(themeCheck)
+        updateVoice()
         if (internetAvailable()) SpeedZone.updateIfDue(this)
         web.onResume()
         web.resumeTimers()
@@ -656,6 +659,9 @@ class DashActivity : Activity() {
         if (webAway) FullVideoActivity.Link.close()
         stopGps()
         handler.removeCallbacks(webWatch)
+        VoiceService.onCommand = null
+        Slots.onVoiceToggle = null
+        VoiceService.stop(this)
         try {
             unregisterReceiver(carBtReceiver)
         } catch (e: Exception) {
@@ -1734,6 +1740,7 @@ class DashActivity : Activity() {
 
     private fun checkCarBt() {
         if (isFinishing) return
+        updateVoice()
         val connected = btState() == 2
         if (carWasConnected && !connected) {
             Diag.log("Mashina Bluetooth'i uzildi — YouTube to'xtatiladi")
@@ -2954,6 +2961,7 @@ class DashActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 93) updateVoice()
         if (requestCode == REQ_LOCATION) {
             startGps()
             refreshWeatherIfNeeded()
@@ -3123,6 +3131,108 @@ class DashActivity : Activity() {
             null
         }
     }
+
+    // =================== "Madina" — ovozli boshqaruv ===================
+
+    private fun voiceOn() = prefs().getBoolean("voice_on", true)
+
+    /** Faqat yoqilgan bo'lsa va mashina Bluetooth'i ulangan paytda tinglaydi. */
+    private fun updateVoice() {
+        val want = voiceOn() && !carAudioSurelyOff() && btState() == 2
+        if (want && !VoiceService.running) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                if (!prefs().getBoolean("asked_mic", false)) {
+                    prefs().edit().putBoolean("asked_mic", true).apply()
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 93)
+                }
+                return
+            }
+            Diag.log("Madina: Bluetooth ulangan — tinglash yoqilmoqda")
+            VoiceService.start(this)
+        } else if (!want && VoiceService.running) {
+            Diag.log("Madina: o'chirildi yoki Bluetooth uzildi")
+            VoiceService.stop(this)
+        }
+    }
+
+    private fun toggleVoice() {
+        val on = !voiceOn()
+        prefs().edit().putBoolean("voice_on", on).apply()
+        if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 93)
+        }
+        Toast.makeText(
+            this,
+            if (on) "🎙 Madina yoqildi — mashina Bluetooth'iga ulanganda \"Madina\" deb chaqiring"
+            else "🎙 Madina o'chirildi",
+            Toast.LENGTH_LONG
+        ).show()
+        updateVoice()
+    }
+
+    private fun openApp(vararg hints: String): Boolean {
+        val pm = packageManager
+        for (h in hints) pm.getLaunchIntentForPackage(h)?.let {
+            startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true
+        }
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = pm.queryIntentActivities(launcherIntent, 0)
+        for (h in hints) {
+            val hit = apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(h.lowercase()) } ?: continue
+            pm.getLaunchIntentForPackage(hit.activityInfo.packageName)?.let {
+                startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun handleVoice(cmd: VoiceCommands.Cmd) {
+        Diag.log("Madina buyrug'i: ${cmd.label}")
+        try {
+            when (cmd) {
+                VoiceCommands.Cmd.YT_BIG -> if (expandStage == 0 && !webAway) enterFull()
+                VoiceCommands.Cmd.YT_SMALL -> backToNormal()
+                VoiceCommands.Cmd.NAV_BIG -> startActivity(
+                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(MainActivity.EXTRA_NAV_FULL, true)
+                )
+                VoiceCommands.Cmd.NAV_SMALL -> startActivity(
+                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                VoiceCommands.Cmd.NEXT -> mediaNext()
+                VoiceCommands.Cmd.PREV -> mediaPrev()
+                VoiceCommands.Cmd.PAUSE -> if (ytIsTarget()) ytPause() else sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                VoiceCommands.Cmd.PLAY -> if (ytIsTarget()) ytPlay() else sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                VoiceCommands.Cmd.VOL_UP -> repeat(2) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0) }
+                VoiceCommands.Cmd.VOL_DOWN -> repeat(2) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0) }
+                VoiceCommands.Cmd.ROUTE_HOME -> Slots.open(this, Slots.HOME)
+                VoiceCommands.Cmd.ROUTE_WORK -> Slots.open(this, Slots.WORK)
+                VoiceCommands.Cmd.WEATHER -> speakWeather(auto = false)
+                VoiceCommands.Cmd.CLOCK -> showClockOverlay()
+                VoiceCommands.Cmd.TELEGRAM -> if (!openApp("org.telegram.messenger", "org.telegram.messenger.web", "telegram")) toastMissing("Telegram")
+                VoiceCommands.Cmd.MUSIC -> if (!openApp("ru.yandex.music", "Яндекс Музыка", "Yandex Music", "Музыка")) toastMissing("Yandex Musiqa")
+                VoiceCommands.Cmd.RADAR -> if (!openApp("ContraCam", "Контркам", "КонтрКам", "contracam", "Антирадар", "antiradar", "radar")) toastMissing("ContraCam")
+                VoiceCommands.Cmd.BLUETOOTH -> openSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                VoiceCommands.Cmd.WIFI -> {
+                    if (Build.VERSION.SDK_INT < 29) {
+                        @Suppress("DEPRECATION")
+                        (applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).isWifiEnabled = true
+                    } else {
+                        // Android 10+ da ilova Wi-Fi'ni o'zi yoqa olmaydi — tezkor panel ochiladi
+                        startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+                VoiceCommands.Cmd.SLEEP -> {}
+            }
+        } catch (e: Exception) {
+            Diag.log("Madina buyrug'i bajarilmadi: $e")
+        }
+    }
+
+    private fun toastMissing(name: String) =
+        Toast.makeText(this, "$name planshetga o'rnatilmagan", Toast.LENGTH_LONG).show()
 
     // =================== Ob-havo ovozi (Nur Soat moduli) ===================
 

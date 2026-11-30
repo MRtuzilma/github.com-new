@@ -15,6 +15,8 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_FULL_VIDEO = "full_video"
+        /** Ovozli buyruq: Yandex Navigator'ni butun ekranga (bo'lingan ekrandan chiqib). */
+        const val EXTRA_NAV_FULL = "nav_full"
 
         /** Mashinadagi "qo'ng'iroqni qabul qilish" tugmasi (qo'ng'iroq yo'q paytda) — DashActivity shu yerda tinglaydi. */
         var carKey: (() -> Unit)? = null
@@ -41,10 +43,25 @@ class MainActivity : Activity() {
         // buyrug'ini yuboradi — oldin shu sabab video ochilishi bilan darhol yopilib qolardi.
         // "Bosh ekran" tugmasi bosilganda video baribir yopiladi (u shu vazifa ichida).
         if (intent.getBooleanExtra(EXTRA_FULL_VIDEO, false)) openFullVideo = true
+        if (intent.getBooleanExtra(EXTRA_NAV_FULL, false)) openNavFull = true
     }
+
+    private var openNavFull = false
 
     override fun onResume() {
         super.onResume()
+        if (openNavFull) {
+            openNavFull = false
+            val pkg = Slots.navigatorPackage(this)
+            val i = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
+            if (i != null) {
+                try {
+                    startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    return
+                } catch (e: Exception) {
+                }
+            }
+        }
         if (openFullVideo) {
             openFullVideo = false
             if (FullVideoActivity.Link.web != null) {

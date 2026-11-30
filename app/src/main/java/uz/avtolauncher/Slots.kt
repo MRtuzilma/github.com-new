@@ -104,7 +104,7 @@ object Slots {
         HOME -> "Uyga"
         WORK -> "Ishga"
         SERVICE -> "Texnik xizmat"
-        VOICE -> "Ovozli yordamchi"
+        VOICE -> "Madina (ovozli boshqaruv)"
         else -> try {
             val pm = ctx.packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(key, 0)).toString()
@@ -158,8 +158,15 @@ object Slots {
         return i
     }
 
+    /** Dock'dagi 🎙 tugmasi — "Madina" ovozli boshqaruvini yoqish/o'chirish (launcher belgilaydi). */
+    var onVoiceToggle: ((Context) -> Unit)? = null
+
     fun open(ctx: Context, key: String) {
         if (key == VOICE) {
+            onVoiceToggle?.let {
+                it(ctx)
+                return
+            }
             // Ovozli yordamchi (Google Assistant / Alisa — qaysi biri tanlangan bo'lsa)
             val tries = listOf(
                 Intent(Intent.ACTION_VOICE_COMMAND),

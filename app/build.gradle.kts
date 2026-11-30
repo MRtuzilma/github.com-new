@@ -12,12 +12,17 @@ android {
         minSdk = 21
         targetSdk = 34
         versionCode = 57
+        // Ovozli boshqaruv (Vosk) — faqat planshetlarda ishlatiladigan protsessor turlari (hajm kichikroq)
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
         versionName = "6.9"
     }
 
     // Eski formatdagi xarita (uz_map.bin) faqat eski versiyalar internetdan yuklashi uchun omborda turadi —
     // ilovaga qo'shilmaydi (yangi versiya uz_map2.bin dan foydalanadi)
     androidResources {
+        noCompress += listOf("fst", "mdl", "ie", "dubm", "mat", "int", "conf", "stats")
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!uz_map.bin"
     }
 
@@ -45,4 +50,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    // Oflayn o'zbekcha nutqni tanish (Madina ovozli boshqaruvi)
+    implementation("com.alphacephei:vosk-android:0.3.47@aar")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 }

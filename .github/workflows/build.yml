@@ -16,6 +16,22 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: O'zbekcha nutq modeli (Vosk) — keshdan yoki yuklab olish
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/model-uz
+          key: vosk-model-small-uz-0.22-v1
+      - name: Modelni tayyorlash
+        run: |
+          if [ ! -f app/src/main/assets/model-uz/am/final.mdl ]; then
+            curl -fL --retry 5 -o /tmp/m.zip https://alphacephei.com/vosk/models/vosk-model-small-uz-0.22.zip
+            unzip -q /tmp/m.zip -d /tmp/m
+            mkdir -p app/src/main/assets/model-uz
+            cp -r /tmp/m/vosk-model-small-uz-0.22/* app/src/main/assets/model-uz/
+            rm -f app/src/main/assets/model-uz/README
+            echo "vosk-small-uz-0.22-1" > app/src/main/assets/model-uz/uuid
+          fi
+          du -sh app/src/main/assets/model-uz
       - name: APK yig'ish
         run: |
           chmod +x gradlew
