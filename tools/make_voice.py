@@ -22,6 +22,17 @@ def num(n):
 
 PHRASES = ["Xayrli tong.", "Xayrli kun.", "Xayrli kech.", "Xayrli tun.", "Oq yo'l!"]
 # "Madina" ovozli yordamchisi javoblari
+# Sonlar (bo'laklab aytiladi: "ming", "ikki yuz", "qirq besh"), tartib sonlar, oylar
+PHRASES += [num(n) for n in range(0, 100)]
+PHRASES += ["yuz"] + [ones[k] + " yuz" for k in range(2, 10)] + ["ming", "minus"]
+def ordinal(d):
+    w = num(d)
+    return w + ("nchi" if w[-1] in "aeiou" else "inchi")
+PHRASES += [ordinal(d) for d in range(1, 32)]
+PHRASES += ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"]
+PHRASES += ["Hozirgi tezlik", "kilometr soat.", "Chegara", "Bugun", "kilometr yurdik.", "Umumiy probeg", "kilometr.",
+            "Moy almashtirishga", "kilometr qoldi.", "Moy almashtirish vaqti o'tgan!", "Servis daftarchasi to'ldirilmagan.",
+            "Soat", "Arzimaydi!", "Xo'p, o'n daqiqa jim turaman.", "Topilmadi."]
 PHRASES += ["Labbay.", "Eshityapman.", "Sizni eshityapman.", "Tushunmadim.", "Xo'p.", "Nimani qidiray?"]
 PHRASES += ["Havo " + num(t) + " daraja." for t in range(-40, 51)]
 PHRASES += [
@@ -55,6 +66,9 @@ def key(s):
 def speakable(s):
     # O'zbek lotin yozuvi: o' / g' uchun to'g'ri belgi — ovoz yaxshiroq o'qiydi
     return s.replace("o'", "oʻ").replace("g'", "gʻ").replace("O'", "Oʻ").replace("G'", "Gʻ")
+
+_seen = set()
+PHRASES = [x for x in PHRASES if not (key(x) in _seen or _seen.add(key(x)))]
 
 async def main():
     import edge_tts

@@ -21,7 +21,16 @@ object VoiceCommands {
         TELEGRAM("Telegram'ni ochish"), MUSIC("Yandex Musiqa'ni ochish"), RADAR("Antiradar (ContraCam)"),
         BTEKRAN_ON("BT Ekran'ni yoqish"), BTEKRAN_OFF("BT Ekran'ni o'chirish"),
         YT_SEARCH("YouTube'dan qidirish"),
-        BLUETOOTH("Bluetooth sozlamalari"), WIFI("Wi-Fi'ga ulanish")
+        BLUETOOTH("Bluetooth sozlamalari"), WIFI("Wi-Fi'ga ulanish"),
+        SPEED_SAY("Tezlikni aytish"), TRIP_SAY("Yurilgan yo'lni aytish"), OIL_SAY("Moy almashtirishgacha"),
+        TIME_SAY("Soat necha"), DATE_SAY("Bugungi sana"), THANKS("Rahmat"), SLEEP("10 daqiqa jim turish"),
+        SAVE_HOME("Uy manzilini saqlash"), SAVE_WORK("Ish manzilini saqlash"),
+        MUTE("Ovozni o'chirish"), UNMUTE("Ovozni qaytarish"), VOL_SET("Ovozni foizga qo'yish"),
+        SEEK_FWD("Oldinga surish"), SEEK_BACK("Orqaga surish"), RESTART("Qo'shiqni boshidan"),
+        YT_HOME("YouTube bosh sahifasi"), BG_TOGGLE("Fon rejimi"), NAV_BACK("Navigator'ni qaytarish"),
+        BRIGHT_UP("Yorqinlikni oshirish"), BRIGHT_DOWN("Yorqinlikni pasaytirish"), BRIGHT_MAX("Yorqinlik maksimal"),
+        THEME_DAY("Kunduzgi rejim"), THEME_NIGHT("Tungi rejim"), SCREEN_OFF("Ekranni o'chirish (soat)"),
+        OPEN_APP("Ilovani nomi bilan ochish")
     }
 
     /** Buyruq va (qidiruv uchun) matn. arg = "" — qidiruv so'zini keyingi gapda kutish. */
@@ -49,6 +58,33 @@ object VoiceCommands {
     private fun isSound(w: String) = p(w, "ovoz", "zvuk", "tovush", "ovuz")
     private fun isSong(w: String) = p(w, "qoshiq", "qoshig", "koshiq", "musiqa", "muzik", "musik", "video")
     private fun isMusicApp(w: String) = p(w, "musiqa", "muzika", "muzik", "musik")
+    private fun isBright(w: String) = p(w, "yorqin", "yoruq", "yorug", "yarqin", "yarkost", "svet")
+
+    private val ONES = listOf("nol", "bir", "ikki", "uch", "tort", "besh", "olti", "yetti", "sakkiz", "toqqiz")
+    private val TENS = listOf("", "on", "yigirma", "ottiz", "qirq", "ellik", "oltmish", "yetmish", "sakson", "toqson")
+
+    /** "ellik", "yetmish besh", "yuz", "50" → son. Topilmasa null. */
+    fun parseNum(ws: List<String>): Int? {
+        var total = 0
+        var any = false
+        for (x0 in ws) {
+            val x = x0.removeSuffix("ga").removeSuffix("ta")
+            val d = x.toIntOrNull()
+            if (d != null) {
+                total += d
+                any = true
+                continue
+            }
+            val t = TENS.indexOf(x)
+            val o = ONES.indexOf(x)
+            when {
+                x.startsWith("yuz") -> { total = (if (total == 0) 1 else total) * 100; any = true }
+                t > 0 -> { total += t * 10; any = true }
+                o >= 0 -> { total += o; any = true }
+            }
+        }
+        return if (any) total else null
+    }
 
     fun parse(text: String): List<Action> {
         val t = norm(text)
@@ -66,7 +102,44 @@ object VoiceCommands {
             val x = w[i]
             val btEkran = ctxHas(i) { isEkran(it) } && (ctxHas(i) { isBt(it) } || ctxHas(i) { it.startsWith("bitekran") })
             var fired = true
+            val sentence = w
             when {
+                p(x, "jim") -> add(Cmd.SLEEP)
+                p(x, "rahmat", "raxmat", "tashakkur") -> add(Cmd.THANKS)
+                p(x, "saqla") -> when {
+                    ctxHas(i) { it == "uy" || p(it, "uyni", "uyim", "uyning") } -> add(Cmd.SAVE_HOME)
+                    ctxHas(i) { it == "ish" || p(it, "ishxona", "ishni") } -> add(Cmd.SAVE_WORK)
+                    else -> fired = false
+                }
+                p(x, "kunduz") -> add(Cmd.THEME_DAY)
+                p(x, "tungi") && !ctxHas(i) { p(it, "xayrli") } -> add(Cmd.THEME_NIGHT)
+                p(x, "fonda", "fonga", "fon") -> add(Cmd.BG_TOGGLE)
+                p(x, "qaytadan", "boshidan") -> add(Cmd.RESTART)
+                p(x, "sahifa") && ctxHas(i) { isYt(it) || p(it, "bosh") } -> add(Cmd.YT_HOME)
+                p(x, "maksimal", "eng") && sentence.any { isBright(it) } -> add(Cmd.BRIGHT_MAX)
+                p(x, "foiz", "protsent") && sentence.any { isSound(it) } -> {
+                    val n = parseNum(ctx(i).filterNot { isSound(it) })
+                    if (n != null) add(Cmd.VOL_SET, n.coerceIn(0, 100).toString()) else fired = false
+                }
+                p(x, "necha", "qancha", "nechchi") && !p(x, "nechanchi") -> when {
+                    ctxHas(i) { p(it, "soat", "vaqt") } -> add(Cmd.TIME_SAY)
+                    ctxHas(i) { p(it, "tezlik") } -> add(Cmd.SPEED_SAY)
+                    ctxHas(i) { p(it, "moy") } || sentence.any { p(it, "moy") } -> add(Cmd.OIL_SAY)
+                    sentence.any { p(it, "yurd", "probeg", "kilometr", "yol") } -> add(Cmd.TRIP_SAY)
+                    else -> fired = false
+                }
+                p(x, "nechanchi", "sana") -> add(Cmd.DATE_SAY)
+                p(x, "yurd", "probeg") -> add(Cmd.TRIP_SAY)
+                p(x, "qoldi") && sentence.any { p(it, "moy") } -> add(Cmd.OIL_SAY)
+                p(x, "ayt", "gapir") && ctxHas(i) { p(it, "tezlik") } -> add(Cmd.SPEED_SAY)
+                p(x, "ayt", "gapir") && ctxHas(i) { p(it, "soat", "vaqt") } -> add(Cmd.TIME_SAY)
+                p(x, "ayt", "gapir") && ctxHas(i) { p(it, "sana", "kun") } -> add(Cmd.DATE_SAY)
+                p(x, "ayt", "gapir") && ctxHas(i) { p(it, "moy") } -> add(Cmd.OIL_SAY)
+                p(x, "soniya", "sekund") -> {
+                    val back = sentence.any { p(it, "orqaga", "ortga") }
+                    add(if (back) Cmd.SEEK_BACK else Cmd.SEEK_FWD, (parseNum(ctx(i)) ?: 10).toString())
+                }
+                p(x, "oldinga") && !sentence.any { p(it, "soniya", "sekund") } && sentence.any { isSong(it) || isYt(it) } -> add(Cmd.SEEK_FWD, "10")
                 // YouTube'dan qidirish: "YouTube'dan xorazmcha qo'shiqlar qidir" yoki "YouTube'dan qidir" (keyin aytiladi)
                 p(x, "qidir", "izla", "top") && !p(x, "topshir") -> {
                     val q = (ctx(i) + w.drop(i + 1)).filterNot { isYt(it) || it == "dan" || p(it, "qidir", "izla") || p(it, "madin") }
@@ -89,21 +162,32 @@ object VoiceCommands {
                 }
                 // "ovoz balandligini ko'rsat" — ko'rsatish, balandlatish emas
                 p(x, "baland", "oshir", "kotar", "kuchay", "qattiq") && w.drop(i + 1).take(2).any { p(it, "korsat", "kursat") } -> fired = false
-                p(x, "baland", "oshir", "kotar", "kuchay", "qattiq") -> add(Cmd.VOL_UP)
-                p(x, "pasay", "kamay", "sekinla", "pastla") -> add(Cmd.VOL_DOWN)
-                p(x, "ochir", "uchir") -> if (btEkran) add(Cmd.BTEKRAN_OFF) else add(Cmd.PAUSE)
+                p(x, "baland", "oshir", "kotar", "kuchay", "qattiq") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_UP else Cmd.VOL_UP)
+                p(x, "pasay", "kamay", "sekinla", "pastla") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_DOWN else Cmd.VOL_DOWN)
+                p(x, "ochir", "uchir") -> when {
+                    btEkran -> add(Cmd.BTEKRAN_OFF)
+                    ctxHas(i) { isSound(it) } -> add(Cmd.MUTE)
+                    ctxHas(i) { isEkran(it) } -> add(Cmd.SCREEN_OFF)
+                    else -> add(Cmd.PAUSE)
+                }
                 p(x, "toxtat", "toxta", "pauza", "stop") -> add(Cmd.PAUSE)
                 p(x, "davom") -> add(Cmd.PLAY)
                 p(x, "keyingi", "otkaz", "otkiz", "utkaz") -> add(Cmd.NEXT)
                 p(x, "oldingi", "avvalgi") -> add(Cmd.PREV)
                 p(x, "qaytar", "orqaga") -> {
                     val last = out.lastOrNull()?.cmd
-                    if (last == Cmd.YT_SMALL || last == Cmd.NAV_SMALL || last == Cmd.PREV) fired = true else add(Cmd.PREV)
+                    when {
+                        sentence.any { p(it, "soniya", "sekund") } -> fired = false
+                        ctxHas(i) { isSound(it) } -> add(Cmd.UNMUTE)
+                        ctxHas(i) { isNav(it) } -> add(Cmd.NAV_BACK)
+                        last == Cmd.YT_SMALL || last == Cmd.NAV_SMALL || last == Cmd.PREV -> fired = true
+                        else -> add(Cmd.PREV)
+                    }
                 }
                 // "qo'shiqni qo'y" — davom; "keyingi qo'shiqni qo'y" — faqat keyingisi (qo'shimcha "davom" emas)
                 (x == "qoy" || p(x, "qoyib", "qoying", "qoygin")) -> {
                     val last = out.lastOrNull()?.cmd
-                    if (last == Cmd.NEXT || last == Cmd.PREV) fired = true
+                    if (last == Cmd.NEXT || last == Cmd.PREV || last == Cmd.RESTART) fired = true
                     else if (ctxHas(i) { isSong(it) } || ctx(i).isEmpty()) add(Cmd.PLAY) else fired = false
                 }
                 p(x, "uyga", "uyimga") -> add(Cmd.ROUTE_HOME)
@@ -112,13 +196,19 @@ object VoiceCommands {
                     val open = p(x, "och")
                     when {
                         btEkran -> add(Cmd.BTEKRAN_ON)
+                        !open && ctxHas(i) { isSound(it) } -> add(Cmd.UNMUTE)
+                        open && ctxHas(i) { isNav(it) } -> add(Cmd.NAV_BACK)
                         ctxHas(i) { p(it, "telegram", "telegrm", "tilegram") } -> add(Cmd.TELEGRAM)
                         ctxHas(i) { isMusicApp(it) } && ctxHas(i) { isNav(it) || p(it, "yandeks") } -> add(Cmd.MUSIC)
                         ctxHas(i) { it.contains("radar") || p(it, "kontra", "contra") } -> add(Cmd.RADAR)
                         ctxHas(i) { p(it, "menyu", "ilova") } -> add(Cmd.APPS)
                         open && ctxHas(i) { isMusicApp(it) } -> add(Cmd.MUSIC)
                         !open && (ctxHas(i) { isSong(it) } || ctx(i).isEmpty()) -> add(Cmd.PLAY)
-                        else -> fuzzy(ctx(i).joinToString(" ") + " och")?.let { add(it) } ?: run { fired = false }
+                        else -> fuzzy(ctx(i).joinToString(" ") + " och")?.let { add(it) } ?: run {
+                            // Istalgan ilova nomi bilan: "Instagramni och", "kamerani och"
+                            val name = ctx(i).joinToString(" ") { it.removeSuffix("ning").removeSuffix("ni") }.trim()
+                            if (open && name.isNotEmpty()) add(Cmd.OPEN_APP, name) else fired = false
+                        }
                     }
                 }
                 p(x, "ulan", "ula", "ulag") -> when {
@@ -155,7 +245,7 @@ object VoiceCommands {
     private val SAMPLES = listOf(
         "antiradarni och" to Cmd.RADAR, "kontrakamni och" to Cmd.RADAR,
         "bluetoothga ulan" to Cmd.BLUETOOTH, "blutuzga ulan" to Cmd.BLUETOOTH,
-        "vayfayga ulan" to Cmd.WIFI, "telegramni och" to Cmd.TELEGRAM,
+        "vayfayga ulan" to Cmd.WIFI,
         "yandeks musiqani och" to Cmd.MUSIC, "ilovalar menyusini och" to Cmd.APPS
     )
 

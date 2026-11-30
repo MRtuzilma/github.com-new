@@ -3200,6 +3200,75 @@ class DashActivity : Activity() {
                         web.loadUrl("https://m.youtube.com/results?search_query=" + java.net.URLEncoder.encode(q, "UTF-8"))
                     }
                 }
+                VoiceCommands.Cmd.SPEED_SAY -> {
+                    val l = lastLocation
+                    val kmh = if (l != null && System.currentTimeMillis() - l.time < 5000) Math.round(l.speed * 3.6f) else 0
+                    var list: List<String> = listOf("Hozirgi tezlik") + numWords(kmh) + "kilometr soat."
+                    val lim = speedLimit()
+                    if (lim > 0) list = list + "Chegara" + numWords(lim)
+                    madinaSay(list)
+                }
+                VoiceCommands.Cmd.TRIP_SAY -> {
+                    val st = Trip.stats(this)
+                    madinaSay(
+                        listOf("Bugun") + numWords(Math.round(st.todayKm).toInt()) + "kilometr yurdik." +
+                                "Umumiy probeg" + numWords(Math.round(st.totalKm).toInt()) + "kilometr."
+                    )
+                }
+                VoiceCommands.Cmd.OIL_SAY -> {
+                    val rem = Service.oilRemaining(this)
+                    madinaSay(
+                        when {
+                            rem == null -> listOf("Servis daftarchasi to'ldirilmagan.")
+                            rem <= 0 -> listOf("Moy almashtirish vaqti o'tgan!")
+                            else -> listOf("Moy almashtirishga") + numWords(rem) + "kilometr qoldi."
+                        }
+                    )
+                }
+                VoiceCommands.Cmd.TIME_SAY -> {
+                    val c = java.util.Calendar.getInstance()
+                    val m = c.get(java.util.Calendar.MINUTE)
+                    madinaSay(listOf("Soat") + numWords(c.get(java.util.Calendar.HOUR_OF_DAY)) + (if (m > 0) numWords(m) else emptyList()))
+                }
+                VoiceCommands.Cmd.DATE_SAY -> {
+                    val c = java.util.Calendar.getInstance()
+                    madinaSay(listOf("Bugun", ordinalWord(c.get(java.util.Calendar.DAY_OF_MONTH)), MONTHS_UZ[c.get(java.util.Calendar.MONTH)]))
+                }
+                VoiceCommands.Cmd.THANKS, VoiceCommands.Cmd.SLEEP -> {}
+                VoiceCommands.Cmd.SAVE_HOME -> savePlaceHere(Slots.HOME)
+                VoiceCommands.Cmd.SAVE_WORK -> savePlaceHere(Slots.WORK)
+                VoiceCommands.Cmd.MUTE -> if (Build.VERSION.SDK_INT >= 23) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                VoiceCommands.Cmd.UNMUTE -> if (Build.VERSION.SDK_INT >= 23) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                VoiceCommands.Cmd.VOL_SET -> {
+                    val pct = act.arg?.toIntOrNull() ?: 50
+                    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * pct / 100f), 0)
+                    showStat("vol")
+                }
+                VoiceCommands.Cmd.SEEK_FWD, VoiceCommands.Cmd.SEEK_BACK -> {
+                    val sec = (act.arg?.toIntOrNull() ?: 10) * (if (cmd == VoiceCommands.Cmd.SEEK_BACK) -1 else 1)
+                    web.evaluateJavascript("(function(){var v=document.querySelector('video');if(v)v.currentTime=Math.max(0,v.currentTime+($sec));})()", null)
+                }
+                VoiceCommands.Cmd.RESTART -> web.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.currentTime=0;v.play();}})()", null)
+                VoiceCommands.Cmd.YT_HOME -> {
+                    if (expandStage != 0 && !webAway) backToNormal()
+                    web.loadUrl(YT_HOME)
+                }
+                VoiceCommands.Cmd.BG_TOGGLE -> {
+                    val on = !bgPlayEnabled()
+                    prefs().edit().putBoolean("bg_play", on).apply()
+                    Toast.makeText(this, if (on) "🎵 Fon rejimi yoqildi" else "Fon rejimi o'chirildi", Toast.LENGTH_SHORT).show()
+                }
+                VoiceCommands.Cmd.NAV_BACK -> bringNavigatorBack()
+                VoiceCommands.Cmd.BRIGHT_UP -> setBrightness((currentBrightness() + 0.2f).coerceAtMost(1f))
+                VoiceCommands.Cmd.BRIGHT_DOWN -> setBrightness((currentBrightness() - 0.2f).coerceAtLeast(0.1f))
+                VoiceCommands.Cmd.BRIGHT_MAX -> setBrightness(1f)
+                VoiceCommands.Cmd.THEME_DAY, VoiceCommands.Cmd.THEME_NIGHT -> {
+                    LauncherTheme.setMode(this, if (cmd == VoiceCommands.Cmd.THEME_DAY) LauncherTheme.MODE_DAY else LauncherTheme.MODE_NIGHT)
+                    applyTheme()
+                }
+                VoiceCommands.Cmd.SCREEN_OFF -> showClockOverlay()
+                VoiceCommands.Cmd.OPEN_APP -> openAppByName(act.arg.orEmpty())
                 VoiceCommands.Cmd.SHOW_BATTERY -> showStat("bat")
                 VoiceCommands.Cmd.SHOW_VOLUME -> showStat("vol")
                 VoiceCommands.Cmd.APPS -> Slots.open(this, Slots.APPS)
@@ -3246,6 +3315,60 @@ class DashActivity : Activity() {
             }
         } catch (e: Exception) {
             Diag.log("Madina buyrug'i bajarilmadi: $e")
+        }
+    }
+
+    private val MONTHS_UZ = listOf("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr")
+    private val ONES_UZ = listOf("nol", "bir", "ikki", "uch", "to'rt", "besh", "olti", "yetti", "sakkiz", "to'qqiz")
+    private val TENS_UZ = listOf("", "o'n", "yigirma", "o'ttiz", "qirq", "ellik", "oltmish", "yetmish", "sakson", "to'qson")
+
+    private fun under100(n: Int): String = if (n < 10) ONES_UZ[n] else TENS_UZ[n / 10] + (if (n % 10 > 0) " " + ONES_UZ[n % 10] else "")
+
+    /** Sonni yozib olingan bo'laklarga ajratish: 1245 → ["ming", "ikki yuz", "qirq besh"]. */
+    private fun numWords(n0: Int): List<String> {
+        val n = Math.abs(n0)
+        val out = ArrayList<String>()
+        if (n0 < 0) out.add("minus")
+        if (n >= 1000) {
+            val th = n / 1000
+            if (th > 1) out.addAll(numWords(th))
+            out.add("ming")
+        }
+        val r = n % 1000
+        if (r >= 100) out.add(if (r / 100 == 1) "yuz" else ONES_UZ[r / 100] + " yuz")
+        if (r % 100 > 0 || n == 0) out.add(under100(r % 100))
+        return out
+    }
+
+    private fun ordinalWord(d: Int): String {
+        val w = under100(d)
+        return w + if (w.last() in "aeiou") "nchi" else "inchi"
+    }
+
+    private fun madinaSay(list: List<String>) = ObHavoOvoz.Ovoz.ayt(this, list, ding = false, pauza = 90L)
+
+    /** Ilovani nomi bilan topish (ruscha nomlar ham: "Камера" = "kamera"). */
+    private fun openAppByName(name0: String) {
+        val name = VoiceCommands.norm(name0).replace(" ", "")
+        if (name.length < 3) return
+        val pm = packageManager
+        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        fun lat(s: String): String {
+            val m = mapOf('а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "yo", 'ж' to "j", 'з' to "z",
+                'и' to "i", 'й' to "y", 'к' to "k", 'л' to "l", 'м' to "m", 'н' to "n", 'о' to "o", 'п' to "p", 'р' to "r", 'с' to "s",
+                'т' to "t", 'у' to "u", 'ф' to "f", 'х' to "x", 'ц' to "ts", 'ч' to "ch", 'ш' to "sh", 'щ' to "sh", 'ы' to "i",
+                'э' to "e", 'ю' to "yu", 'я' to "ya", 'ў' to "o", 'қ' to "q", 'ғ' to "g", 'ҳ' to "h")
+            return s.lowercase().map { m[it] ?: it.toString() }.joinToString("").replace(Regex("[^a-z0-9]"), "")
+        }
+        val best = apps.map { it to lat(it.loadLabel(pm).toString()) }
+            .filter { (_, l) -> l.isNotEmpty() && (l.startsWith(name.take(5)) || name.startsWith(l.take(5)) || l.contains(name)) }
+            .minByOrNull { (_, l) -> Math.abs(l.length - name.length) }
+        if (best == null) {
+            madinaSay(listOf("Topilmadi."))
+            return
+        }
+        pm.getLaunchIntentForPackage(best.first.activityInfo.packageName)?.let {
+            startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

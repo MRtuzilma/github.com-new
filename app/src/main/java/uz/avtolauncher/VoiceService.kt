@@ -146,12 +146,20 @@ class VoiceService : Service(), RecognitionListener {
 
     /** "YouTube'dan qidir" dan keyin qidiruv so'zini kutish (shu vaqtgacha). */
     private var awaitSearchUntil = 0L
+    private var sleepUntil = 0L
+
+    /** Bu buyruqlarda Madina o'zi javob beradi — "Xo'p" aytilmaydi. */
+    private val TALKING = setOf(
+        VoiceCommands.Cmd.WEATHER, VoiceCommands.Cmd.SPEED_SAY, VoiceCommands.Cmd.TRIP_SAY, VoiceCommands.Cmd.OIL_SAY,
+        VoiceCommands.Cmd.TIME_SAY, VoiceCommands.Cmd.DATE_SAY, VoiceCommands.Cmd.THANKS, VoiceCommands.Cmd.SLEEP
+    )
 
     private fun handle(json: String?) {
         val text = try { JSONObject(json ?: "{}").optString("text") } catch (e: Exception) { "" }
         if (text.isBlank()) return
         lastHeard = text
         val now = System.currentTimeMillis()
+        if (now < sleepUntil) return // "Madina, jim bo'l" — 10 daqiqa hech narsaga javob bermaydi
         // Qidiruv so'zi kutilayotgan bo'lsa — butun gap qidiruv matni
         if (now < awaitSearchUntil && VoiceCommands.wake(text) == null) {
             awaitSearchUntil = 0
@@ -197,8 +205,14 @@ class VoiceService : Service(), RecognitionListener {
             main.postDelayed({ duck(false) }, 10_000)
             return
         }
-        // Ob-havo o'zi gapiradi — "Xo'p" kerak emas
-        if (acts.none { it.cmd == VoiceCommands.Cmd.WEATHER }) say(listOf("Xo'p."), ding = false)
+        if (acts.any { it.cmd == VoiceCommands.Cmd.SLEEP }) {
+            sleepUntil = System.currentTimeMillis() + 10 * 60_000L
+            say(listOf("Xo'p, o'n daqiqa jim turaman."), ding = false)
+            main.postDelayed({ Diag.log("Madina: yana tinglayapti") }, 10 * 60_000L)
+            return
+        }
+        if (acts.none { it.cmd in TALKING }) say(listOf("Xo'p."), ding = false)
+        else if (acts.any { it.cmd == VoiceCommands.Cmd.THANKS }) say(listOf("Arzimaydi!"), ding = false)
         main.post {
             val cb = onCommand
             if (cb == null) {
