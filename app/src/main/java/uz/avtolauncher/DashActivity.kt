@@ -3143,7 +3143,23 @@ class DashActivity : Activity() {
         lastWeatherSpeak = now
         prefs().edit().putFloat("wx_lat", lat.toFloat()).putFloat("wx_lon", lon.toFloat()).apply()
         Diag.log("Ob-havo aytilmoqda (${if (auto) "internet ulandi" else "bosildi"})")
-        ObHavoOvoz.aytish(this, lat, lon, soatBilan = true)
+        // Soat aytilmaydi (yarim soatda ham "soat 11 bo'ldi" der edi) — o'rniga vaqtga mos salom
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val salom = when (h) {
+            in 5..10 -> "Xayrli tong."
+            in 11..16 -> "Xayrli kun."
+            in 17..21 -> "Xayrli kech."
+            else -> "Xayrli tun."
+        }
+        val app = applicationContext
+        Thread {
+            val w = try { ObHavoOvoz.yuklash(lat, lon) } catch (e: Exception) { null }
+            runOnUiThread {
+                if (w == null) return@runOnUiThread
+                // Yozuvi bo'lmagan gap o'tkazib yuboriladi (Nur Soat ovozida yozib olingandan keyin o'zi aytiladi)
+                ObHavoOvoz.Ovoz.ayt(app, listOf(salom) + ObHavoOvoz.gaplar(w) + listOf("Oq yo'l!"))
+            }
+        }.start()
     }
 
     /** Internet yo'q → bor bo'lganda 2 soniyadan keyin ob-havo aytiladi. */
