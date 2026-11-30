@@ -435,6 +435,12 @@ class DashActivity : Activity() {
         weatherIcon = findViewById(R.id.weatherIcon)
         weatherTemp = findViewById(R.id.weatherTemp)
         weatherDesc = findViewById(R.id.weatherDesc)
+        // Ob-havoga bosilsa — o'zbekcha ovoz chiqarib aytadi (yana bosilsa — to'xtaydi)
+        val sayWeather = View.OnClickListener { speakWeather() }
+        weatherIcon.setOnClickListener(sayWeather)
+        weatherTemp.setOnClickListener(sayWeather)
+        weatherDesc.setOnClickListener(sayWeather)
+        (weatherTemp.parent as? View)?.setOnClickListener(sayWeather)
         compassWell = findViewById(R.id.compassWell)
         compassArrow = findViewById(R.id.compassArrow)
         compassText = findViewById(R.id.compassText)
@@ -1798,6 +1804,7 @@ class DashActivity : Activity() {
             root.postDelayed({
                 updateStatus()
                 onNetworkMaybeBack()
+                checkNetForWeather()
             }, 300)
         }
     }
@@ -3115,6 +3122,28 @@ class DashActivity : Activity() {
         } catch (e: SecurityException) {
             null
         }
+    }
+
+    private fun speakWeather(auto: Boolean = false) {
+        val loc = bestKnownLocation()
+        val lat = loc?.latitude ?: prefs().getFloat("wx_lat", Float.NaN).toDouble()
+        val lon = loc?.longitude ?: prefs().getFloat("wx_lon", Float.NaN).toDouble()
+        if (lat.isNaN() || lon.isNaN()) {
+            if (!auto) Toast.makeText(this, "Joylashuv hali aniqlanmadi", Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs().edit().putFloat("wx_lat", lat.toFloat()).putFloat("wx_lon", lon.toFloat()).apply()
+        if (auto) WeatherVoice.auto(this, lat, lon) else WeatherVoice.say(this, lat, lon)
+    }
+
+    /** Internet holati: yo'q → bor bo'lganda 2 soniyadan keyin ob-havo aytiladi. */
+    private var netWasUp: Boolean? = null
+
+    private fun checkNetForWeather() {
+        val up = internetAvailable()
+        val was = netWasUp
+        netWasUp = up
+        if (up && was != true) handler.postDelayed({ if (internetAvailable()) speakWeather(auto = true) }, 2000)
     }
 
     private fun refreshWeatherIfNeeded() {
