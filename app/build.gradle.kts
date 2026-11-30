@@ -11,7 +11,7 @@ android {
         applicationId = "uz.avtolauncher"
         minSdk = 21
         targetSdk = 34
-        versionCode = 58
+        versionCode = 59
         // Ovozli boshqaruv (Vosk) — faqat planshetlarda ishlatiladigan protsessor turlari (hajm kichikroq)
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
@@ -22,7 +22,6 @@ android {
     // Eski formatdagi xarita (uz_map.bin) faqat eski versiyalar internetdan yuklashi uchun omborda turadi —
     // ilovaga qo'shilmaydi (yangi versiya uz_map2.bin dan foydalanadi)
     androidResources {
-        noCompress += listOf("fst", "mdl", "ie", "dubm", "mat", "int", "conf", "stats")
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!uz_map.bin"
     }
 
