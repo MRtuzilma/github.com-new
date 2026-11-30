@@ -129,7 +129,11 @@ class VoiceService : Service() {
 
     private fun listen(m: Model) {
         val rec = try {
-            Recognizer(m, 16000f)
+            Recognizer(m, 16000f).also {
+                // Bir nechta taxmin — birinchisi tushunarsiz bo'lsa, keyingisi tekshiriladi
+                try { it.setMaxAlternatives(4) } catch (e: Exception) { }
+                try { it.setWords(false) } catch (e: Exception) { }
+            }
         } catch (e: Exception) {
             Diag.log("Madina: tanish ishga tushmadi: $e")
             stopSelf()
@@ -154,6 +158,13 @@ class VoiceService : Service() {
                 main.post { stopSelf() }
                 return@Thread
             }
+            // Shovqinni kamaytirish va ovozni tenglashtirish (planshet qo'llasa)
+            try {
+                if (android.media.audiofx.NoiseSuppressor.isAvailable()) android.media.audiofx.NoiseSuppressor.create(ar.audioSessionId)?.enabled = true
+                if (android.media.audiofx.AutomaticGainControl.isAvailable()) android.media.audiofx.AutomaticGainControl.create(ar.audioSessionId)?.enabled = true
+                if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) android.media.audiofx.AcousticEchoCanceler.create(ar.audioSessionId)?.enabled = true
+            } catch (e: Exception) {
+            }
             ar.startRecording()
             Diag.log("Madina: tinglash boshlandi")
             val buf = ShortArray(1600) // 0,1 soniya
@@ -173,11 +184,11 @@ class VoiceService : Service() {
                         val r = rec.result
                         lastPartial = ""
                         main.post { handle(r) }
-                    } else if (overlay != null) {
+                    } else {
                         val p = try { JSONObject(rec.partialResult).optString("partial") } catch (e: Exception) { "" }
                         if (p != lastPartial) {
                             lastPartial = p
-                            main.post { showHeard(p) }
+                            main.post { onPartial(p) }
                         }
                     }
                 } catch (e: Exception) {
@@ -241,6 +252,16 @@ class VoiceService : Service() {
         }
     }
 
+    /** "Madina" deyilishi bilan (gap tugashini kutmasdan) animatsiya chiqadi va musiqa pasayadi. */
+    private fun onPartial(p: String) {
+        if (System.currentTimeMillis() < sleepUntil) return
+        if (overlay == null && VoiceCommands.wake(p) != null) {
+            showOverlay(9000)
+            duck(true)
+        }
+        showHeard(p)
+    }
+
     private fun showHeard(p: String) {
         if (p.isNotBlank()) heardText?.text = "«$p»"
     }
@@ -271,9 +292,24 @@ class VoiceService : Service() {
         VoiceCommands.Cmd.TIME_SAY, VoiceCommands.Cmd.DATE_SAY, VoiceCommands.Cmd.THANKS, VoiceCommands.Cmd.SLEEP
     )
 
+    /** Natijadagi barcha taxminlar (eng ishonchlisi birinchi). */
+    private fun texts(json: String?): List<String> = try {
+        val o = JSONObject(json ?: "{}")
+        val alts = o.optJSONArray("alternatives")
+        if (alts != null) (0 until alts.length()).map { alts.getJSONObject(it).optString("text") }.filter { it.isNotBlank() }
+        else listOf(o.optString("text")).filter { it.isNotBlank() }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
     private fun handle(json: String?) {
-        val text = try { JSONObject(json ?: "{}").optString("text") } catch (e: Exception) { "" }
-        if (text.isBlank()) return
+        val all = texts(json)
+        if (all.isEmpty()) return
+        // Qaysi taxminda buyruq yoki chaqiriq bo'lsa — o'shani olamiz
+        val text = all.firstOrNull { t -> VoiceCommands.wake(t)?.let { VoiceCommands.parse(it).isNotEmpty() } == true }
+            ?: (if (System.currentTimeMillis() < awakeUntil) all.firstOrNull { VoiceCommands.parse(it).isNotEmpty() } else null)
+            ?: all.firstOrNull { VoiceCommands.wake(it) != null }
+            ?: all[0]
         lastHeard = text
         val now = System.currentTimeMillis()
         if (now < sleepUntil) return // "Madina, jim bo'l" — 10 daqiqa hech narsaga javob bermaydi

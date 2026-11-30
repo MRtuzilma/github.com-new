@@ -3267,7 +3267,7 @@ class DashActivity : Activity() {
                     LauncherTheme.setMode(this, if (cmd == VoiceCommands.Cmd.THEME_DAY) LauncherTheme.MODE_DAY else LauncherTheme.MODE_NIGHT)
                     applyTheme()
                 }
-                VoiceCommands.Cmd.SCREEN_OFF -> showClockOverlay()
+                VoiceCommands.Cmd.SCREEN_OFF -> lockScreen()
                 VoiceCommands.Cmd.OPEN_APP -> openAppByName(act.arg.orEmpty())
                 VoiceCommands.Cmd.SHOW_BATTERY -> showStat("bat")
                 VoiceCommands.Cmd.SHOW_VOLUME -> showStat("vol")
@@ -3369,6 +3369,30 @@ class DashActivity : Activity() {
         }
         pm.getLaunchIntentForPackage(best.first.activityInfo.packageName)?.let {
             startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** Ekranni o'chirish / bloklash (bir marta "administrator" ruxsati so'raladi). */
+    private fun lockScreen() {
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+        val comp = android.content.ComponentName(this, AdminReceiver::class.java)
+        if (dpm.isAdminActive(comp)) {
+            try {
+                dpm.lockNow()
+            } catch (e: Exception) {
+                Diag.log("Ekranni bloklab bo'lmadi: $e")
+            }
+            return
+        }
+        Toast.makeText(this, "Ekranni o'chirish uchun bir marta ruxsat bering: «Faollashtirish / Активировать»", Toast.LENGTH_LONG).show()
+        try {
+            startActivity(
+                Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, comp)
+                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Madina \"ekranni o'chir\" buyrug'ini bajarishi uchun. Boshqa hech narsa qilinmaydi.")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
         }
     }
 

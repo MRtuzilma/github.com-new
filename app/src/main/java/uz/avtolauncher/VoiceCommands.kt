@@ -29,7 +29,7 @@ object VoiceCommands {
         SEEK_FWD("Oldinga surish"), SEEK_BACK("Orqaga surish"), RESTART("Qo'shiqni boshidan"),
         YT_HOME("YouTube bosh sahifasi"), BG_TOGGLE("Fon rejimi"), NAV_BACK("Navigator'ni qaytarish"),
         BRIGHT_UP("Yorqinlikni oshirish"), BRIGHT_DOWN("Yorqinlikni pasaytirish"), BRIGHT_MAX("Yorqinlik maksimal"),
-        THEME_DAY("Kunduzgi rejim"), THEME_NIGHT("Tungi rejim"), SCREEN_OFF("Ekranni o'chirish (soat)"),
+        THEME_DAY("Kunduzgi rejim"), THEME_NIGHT("Tungi rejim"), SCREEN_OFF("Ekranni o'chirish / bloklash"),
         OPEN_APP("Ilovani nomi bilan ochish")
     }
 
@@ -41,19 +41,63 @@ object VoiceCommands {
         .replace("'", "").replace("-", " ").replace(",", " ").replace(".", " ")
         .replace(Regex("\\s+"), " ").trim()
 
-    /** "Madina" chaqirig'i bormi — bo'lsa, undan keyingi qism. */
+    /** "Madina" chaqirig'i bormi — bo'lsa, undan keyingi qism. "Medina", "Modina", "ma dina" ham qabul qilinadi. */
     fun wake(text: String): String? {
-        val words = norm(text).split(' ')
-        val i = words.indexOfFirst { it.startsWith("madin") || it == "medina" }
+        val words = tokens(text)
+        val i = words.indexOfFirst { isWake(it) }
         if (i < 0) return null
         return words.drop(i + 1).joinToString(" ")
     }
 
+    private fun isWake(w: String) = w.startsWith("madin") ||
+            (w.length in 5..8 && lev(w.take(6), "madina") <= 1) || w == "madinajon"
+
+    /**
+     * So'zlarga ajratish + nutq tanish bo'lib yuborgan so'zlarni birlashtirish:
+     * "you tube" → "youtube", "ma dina" → "madina", "tele gram" → "telegram".
+     */
+    private val JOIN_STEMS = listOf("youtub", "yutub", "yotub", "utub", "telegram", "bluetooth", "blutuz", "navigator", "vayfay", "yandeks", "madina")
+
+    fun tokens(text: String): List<String> {
+        val w = norm(text).split(' ').filter { it.isNotEmpty() }
+        val out = ArrayList<String>()
+        var i = 0
+        while (i < w.size) {
+            if (i + 1 < w.size) {
+                val j = w[i] + w[i + 1]
+                if (JOIN_STEMS.any { st -> similarStart(j, st) } && JOIN_STEMS.none { st -> similarStart(w[i], st) }) {
+                    out.add(j)
+                    i += 2
+                    continue
+                }
+            }
+            out.add(w[i])
+            i++
+        }
+        return out
+    }
+
+    /** So'z boshi shu o'zakka o'xshashmi (1–2 harf xato bo'lsa ham): "yootube" ≈ "youtub", "telegiram" ≈ "telegram". */
+    private fun similarStart(w: String, stem: String): Boolean {
+        if (w.startsWith(stem)) return true
+        if (stem.length < 5 || w.length < stem.length - 1) return false
+        val tol = if (stem.length >= 7) 2 else 1
+        for (len in (stem.length - 1)..(stem.length + 1)) {
+            if (len > w.length) continue
+            if (lev(w.take(len), stem) <= tol) return true
+        }
+        return false
+    }
+
+    /** Qisqa o'zaklar — aniq boshlanish; uzun o'zaklar — o'xshashlik bilan. */
+    private fun f(w: String, vararg stems: String) = stems.any { if (it.length >= 5) similarStart(w, it) else w.startsWith(it) }
+
     // --- So'z turlari ---
     private fun p(w: String, vararg pre: String) = pre.any { w.startsWith(it) }
-    private fun isYt(w: String) = p(w, "yout", "yutub", "yotub", "yutib", "yotib", "utub", "yuotub", "video", "klip")
-    private fun isNav(w: String) = p(w, "yandeks", "yandex", "navigat", "xarita", "karta")
-    private fun isBt(w: String) = p(w, "blu", "bluetooth", "blutuz", "blyutuz", "bulut", "bilet", "blet", "bt", "biti", "bitе")
+    private fun isYt(w: String) = p(w, "yout", "yutub", "yotub", "yutib", "yotib", "utub", "yuotub", "yootub", "yutyub", "yutup", "yotup", "video", "klip") ||
+            f(w, "youtube", "yutubni", "yotubni")
+    private fun isNav(w: String) = p(w, "yandeks", "yandex", "navigat", "xarita", "karta") || f(w, "yandeks", "navigator")
+    private fun isBt(w: String) = p(w, "blu", "bluetooth", "blutuz", "blyutuz", "bulut", "bilet", "blet", "bt", "biti") || f(w, "bluetooth", "blutuz")
     private fun isEkran(w: String) = p(w, "ekran", "ikran")
     private fun isSound(w: String) = p(w, "ovoz", "zvuk", "tovush", "ovuz")
     private fun isSong(w: String) = p(w, "qoshiq", "qoshig", "koshiq", "musiqa", "muzik", "musik", "video")
@@ -89,7 +133,7 @@ object VoiceCommands {
     fun parse(text: String): List<Action> {
         val t = norm(text)
         if (t.isBlank()) return emptyList()
-        val w = t.split(' ')
+        val w = tokens(t)
         val out = ArrayList<Action>()
         var start = 0 // joriy gap bo'lagining boshi
         fun ctx(i: Int) = w.subList(start, i)
@@ -105,6 +149,7 @@ object VoiceCommands {
             val sentence = w
             when {
                 p(x, "jim") -> add(Cmd.SLEEP)
+                p(x, "blokla", "bloka", "qulfla", "blok", "zablok") -> add(Cmd.SCREEN_OFF)
                 p(x, "rahmat", "raxmat", "tashakkur") -> add(Cmd.THANKS)
                 p(x, "saqla") -> when {
                     ctxHas(i) { it == "uy" || p(it, "uyni", "uyim", "uyning") } -> add(Cmd.SAVE_HOME)
@@ -146,13 +191,13 @@ object VoiceCommands {
                     add(Cmd.YT_SEARCH, q.joinToString(" "))
                     return out // qidiruvdan keyingi so'zlar — qidiruv matni
                 }
-                p(x, "katta", "kengay", "toliq") -> when {
+                p(x, "katta", "kengay", "toliq") || f(x, "kattalashtir", "kattalash") -> when {
                     ctxHas(i) { isNav(it) } -> add(Cmd.NAV_BIG)
                     ctxHas(i) { p(it, "soat", "vaqt") } -> add(Cmd.CLOCK)
                     else -> add(Cmd.YT_BIG) // "ekranni kattalashtir" — YouTube
                 }
-                p(x, "kichra", "kichik", "kichray", "joyiga") -> if (ctxHas(i) { isNav(it) }) add(Cmd.NAV_SMALL) else add(Cmd.YT_SMALL)
-                p(x, "korsat", "kursat", "korsa") -> when {
+                p(x, "kichra", "kichik", "kichray", "joyiga") || f(x, "kichraytir") -> if (ctxHas(i) { isNav(it) }) add(Cmd.NAV_SMALL) else add(Cmd.YT_SMALL)
+                p(x, "korsat", "kursat", "korsa") || f(x, "korsatib") -> when {
                     ctxHas(i) { p(it, "batare", "zaryad", "quvvat", "akkum") } -> add(Cmd.SHOW_BATTERY)
                     ctxHas(i) { isSound(it) } -> add(Cmd.SHOW_VOLUME)
                     ctxHas(i) { p(it, "soat", "vaqt") } -> add(Cmd.CLOCK)
@@ -170,9 +215,9 @@ object VoiceCommands {
                     ctxHas(i) { isEkran(it) } -> add(Cmd.SCREEN_OFF)
                     else -> add(Cmd.PAUSE)
                 }
-                p(x, "toxtat", "toxta", "pauza", "stop") -> add(Cmd.PAUSE)
+                p(x, "toxtat", "toxta", "pauza", "stop", "tuxtat") || f(x, "toxtat") -> add(Cmd.PAUSE)
                 p(x, "davom") -> add(Cmd.PLAY)
-                p(x, "keyingi", "otkaz", "otkiz", "utkaz") -> add(Cmd.NEXT)
+                p(x, "keyingi", "otkaz", "otkiz", "utkaz", "kiyingi") || f(x, "keyingi") -> add(Cmd.NEXT)
                 p(x, "oldingi", "avvalgi") -> add(Cmd.PREV)
                 p(x, "qaytar", "orqaga") -> {
                     val last = out.lastOrNull()?.cmd
@@ -198,7 +243,7 @@ object VoiceCommands {
                         btEkran -> add(Cmd.BTEKRAN_ON)
                         !open && ctxHas(i) { isSound(it) } -> add(Cmd.UNMUTE)
                         open && ctxHas(i) { isNav(it) } && !ctxHas(i) { isMusicApp(it) } -> add(Cmd.NAV_BACK)
-                        ctxHas(i) { p(it, "telegram", "telegrm", "tilegram") } -> add(Cmd.TELEGRAM)
+                        ctxHas(i) { p(it, "telegram", "telegrm", "tilegram") || f(it, "telegram") } -> add(Cmd.TELEGRAM)
                         ctxHas(i) { isMusicApp(it) } && ctxHas(i) { isNav(it) || p(it, "yandeks") } -> add(Cmd.MUSIC)
                         ctxHas(i) { it.contains("radar") || p(it, "kontra", "contra") } -> add(Cmd.RADAR)
                         ctxHas(i) { p(it, "menyu", "ilova") } -> add(Cmd.APPS)

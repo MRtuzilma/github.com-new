@@ -108,6 +108,20 @@
         </activity>
 
         <!-- "Madina" ovozli boshqaruvi (faqat mashina Bluetooth'i ulanganda) -->
+        <!-- Faqat ekranni o'chirish/bloklash uchun (ovozli buyruq) -->
+        <receiver
+            android:name=".AdminReceiver"
+            android:exported="true"
+            android:label="Avto Launcher: ekranni o'chirish"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".VoiceService"
             android:exported="false"
