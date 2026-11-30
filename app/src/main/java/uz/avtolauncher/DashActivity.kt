@@ -435,6 +435,12 @@ class DashActivity : Activity() {
         weatherIcon = findViewById(R.id.weatherIcon)
         weatherTemp = findViewById(R.id.weatherTemp)
         weatherDesc = findViewById(R.id.weatherDesc)
+        // Ob-havoga bosilsa — Nur Soat ovozida o'zbekcha aytadi
+        val sayWeather = View.OnClickListener { speakWeather(auto = false) }
+        weatherIcon.setOnClickListener(sayWeather)
+        weatherTemp.setOnClickListener(sayWeather)
+        weatherDesc.setOnClickListener(sayWeather)
+        (weatherTemp.parent as? View)?.setOnClickListener(sayWeather)
         compassWell = findViewById(R.id.compassWell)
         compassArrow = findViewById(R.id.compassArrow)
         compassText = findViewById(R.id.compassText)
@@ -1798,6 +1804,7 @@ class DashActivity : Activity() {
             root.postDelayed({
                 updateStatus()
                 onNetworkMaybeBack()
+                checkNetForWeather()
             }, 300)
         }
     }
@@ -3115,6 +3122,36 @@ class DashActivity : Activity() {
         } catch (e: SecurityException) {
             null
         }
+    }
+
+    // =================== Ob-havo ovozi (Nur Soat moduli) ===================
+
+    private var lastWeatherSpeak = 0L
+    private var netWasUp: Boolean? = null
+
+    private fun speakWeather(auto: Boolean) {
+        val now = System.currentTimeMillis()
+        // Avtomatik — 20 daqiqada ko'pi bilan bir marta (internet uzilib-ulanib tursa takrorlamasin)
+        if (auto && now - lastWeatherSpeak < 20 * 60_000L) return
+        val loc = bestKnownLocation()
+        val lat = loc?.latitude ?: prefs().getFloat("wx_lat", Float.NaN).toDouble()
+        val lon = loc?.longitude ?: prefs().getFloat("wx_lon", Float.NaN).toDouble()
+        if (lat.isNaN() || lon.isNaN()) {
+            if (!auto) Toast.makeText(this, "Joylashuv hali aniqlanmadi", Toast.LENGTH_SHORT).show()
+            return
+        }
+        lastWeatherSpeak = now
+        prefs().edit().putFloat("wx_lat", lat.toFloat()).putFloat("wx_lon", lon.toFloat()).apply()
+        Diag.log("Ob-havo aytilmoqda (${if (auto) "internet ulandi" else "bosildi"})")
+        ObHavoOvoz.aytish(this, lat, lon, soatBilan = true)
+    }
+
+    /** Internet yo'q → bor bo'lganda 2 soniyadan keyin ob-havo aytiladi. */
+    private fun checkNetForWeather() {
+        val up = internetAvailable()
+        val was = netWasUp
+        netWasUp = up
+        if (up && was != true) handler.postDelayed({ if (internetAvailable()) speakWeather(auto = true) }, 2000)
     }
 
     private fun refreshWeatherIfNeeded() {
