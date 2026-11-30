@@ -87,6 +87,8 @@ object VoiceCommands {
                     ctxHas(i) { p(it, "menyu", "ilova") } -> add(Cmd.APPS)
                     else -> fired = false
                 }
+                // "ovoz balandligini ko'rsat" — ko'rsatish, balandlatish emas
+                p(x, "baland", "oshir", "kotar", "kuchay", "qattiq") && w.drop(i + 1).take(2).any { p(it, "korsat", "kursat") } -> fired = false
                 p(x, "baland", "oshir", "kotar", "kuchay", "qattiq") -> add(Cmd.VOL_UP)
                 p(x, "pasay", "kamay", "sekinla", "pastla") -> add(Cmd.VOL_DOWN)
                 p(x, "ochir", "uchir") -> if (btEkran) add(Cmd.BTEKRAN_OFF) else add(Cmd.PAUSE)
