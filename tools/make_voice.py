@@ -22,7 +22,7 @@ def num(n):
 
 PHRASES = ["Xayrli tong.", "Xayrli kun.", "Xayrli kech.", "Xayrli tun.", "Oq yo'l!"]
 # "Madina" ovozli yordamchisi javoblari
-PHRASES += ["Labbay.", "Eshityapman.", "Sizni eshityapman.", "Tushunmadim.", "Xo'p."]
+PHRASES += ["Labbay.", "Eshityapman.", "Sizni eshityapman.", "Tushunmadim.", "Xo'p.", "Nimani qidiray?"]
 PHRASES += ["Havo " + num(t) + " daraja." for t in range(-40, 51)]
 PHRASES += [
     # Nuqta bilan — "Sovuq" dan keyin aniq to'xtam bo'lsin (kalit baribir vergulli matnga mos keladi)

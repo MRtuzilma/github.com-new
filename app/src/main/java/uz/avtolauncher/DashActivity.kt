@@ -3188,10 +3188,29 @@ class DashActivity : Activity() {
         return false
     }
 
-    private fun handleVoice(cmd: VoiceCommands.Cmd) {
-        Diag.log("Madina buyrug'i: ${cmd.label}")
+    private fun handleVoice(act: VoiceCommands.Action) {
+        val cmd = act.cmd
+        Diag.log("Madina buyrug'i: ${cmd.label}${act.arg?.let { " \"$it\"" } ?: ""}")
         try {
             when (cmd) {
+                VoiceCommands.Cmd.YT_SEARCH -> {
+                    val q = act.arg.orEmpty().trim()
+                    if (q.isNotEmpty()) {
+                        if (expandStage != 0 && !webAway) backToNormal()
+                        web.loadUrl("https://m.youtube.com/results?search_query=" + java.net.URLEncoder.encode(q, "UTF-8"))
+                    }
+                }
+                VoiceCommands.Cmd.SHOW_BATTERY -> showStat("bat")
+                VoiceCommands.Cmd.SHOW_VOLUME -> showStat("vol")
+                VoiceCommands.Cmd.APPS -> Slots.open(this, Slots.APPS)
+                VoiceCommands.Cmd.BTEKRAN_ON, VoiceCommands.Cmd.BTEKRAN_OFF -> {
+                    // BT Ekran boshqa ilovalarga uni yoqish/o'chirishga ruxsat bermaydi — ilovaning o'zini ochamiz
+                    if (!openApp("uz.ekranbt", "BT Ekran")) toastMissing("BT Ekran")
+                    else Toast.makeText(
+                        this, if (cmd == VoiceCommands.Cmd.BTEKRAN_ON) "BT Ekran ochildi — yoqish tugmasini bosing"
+                        else "BT Ekran ochildi — o'chirish tugmasini bosing", Toast.LENGTH_LONG
+                    ).show()
+                }
                 VoiceCommands.Cmd.YT_BIG -> if (expandStage == 0 && !webAway) enterFull()
                 VoiceCommands.Cmd.YT_SMALL -> backToNormal()
                 VoiceCommands.Cmd.NAV_BIG -> startActivity(
@@ -3224,7 +3243,6 @@ class DashActivity : Activity() {
                         startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 }
-                VoiceCommands.Cmd.SLEEP -> {}
             }
         } catch (e: Exception) {
             Diag.log("Madina buyrug'i bajarilmadi: $e")

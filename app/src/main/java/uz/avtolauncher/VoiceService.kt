@@ -38,7 +38,7 @@ class VoiceService : Service(), RecognitionListener {
         @Volatile var running = false
             private set
         /** Buyruqlarni launcher bajaradi. */
-        var onCommand: ((VoiceCommands.Cmd) -> Unit)? = null
+        var onCommand: ((VoiceCommands.Action) -> Unit)? = null
         @Volatile var lastHeard: String = ""
             private set
 
@@ -144,17 +144,27 @@ class VoiceService : Service(), RecognitionListener {
 
     override fun onFinalResult(hypothesis: String?) = handle(hypothesis)
 
+    /** "YouTube'dan qidir" dan keyin qidiruv so'zini kutish (shu vaqtgacha). */
+    private var awaitSearchUntil = 0L
+
     private fun handle(json: String?) {
         val text = try { JSONObject(json ?: "{}").optString("text") } catch (e: Exception) { "" }
         if (text.isBlank()) return
         lastHeard = text
         val now = System.currentTimeMillis()
+        // Qidiruv so'zi kutilayotgan bo'lsa — butun gap qidiruv matni
+        if (now < awaitSearchUntil && VoiceCommands.wake(text) == null) {
+            awaitSearchUntil = 0
+            Diag.log("Madina qidiradi: \"$text\"")
+            run(listOf(VoiceCommands.Action(VoiceCommands.Cmd.YT_SEARCH, VoiceCommands.norm(text))))
+            return
+        }
         val afterWake = VoiceCommands.wake(text)
         when {
             afterWake != null -> {
-                val cmd = VoiceCommands.match(afterWake)
-                Diag.log("Madina eshitdi: \"$text\" → ${cmd?.label ?: "chaqiriq"}")
-                if (cmd != null) run(cmd)
+                val acts = VoiceCommands.parse(afterWake)
+                Diag.log("Madina eshitdi: \"$text\" → ${if (acts.isEmpty()) "chaqiriq" else acts.joinToString { it.cmd.label }}")
+                if (acts.isNotEmpty()) run(acts)
                 else {
                     // Faqat chaqiriq — javob beramiz va buyruqni kutamiz
                     awakeUntil = now + 8000
@@ -164,10 +174,10 @@ class VoiceService : Service(), RecognitionListener {
                 }
             }
             now < awakeUntil -> {
-                val cmd = VoiceCommands.match(text)
-                Diag.log("Madina eshitdi: \"$text\" → ${cmd?.label ?: "tushunmadi"}")
+                val acts = VoiceCommands.parse(text)
+                Diag.log("Madina eshitdi: \"$text\" → ${if (acts.isEmpty()) "tushunmadi" else acts.joinToString { it.cmd.label }}")
                 awakeUntil = 0
-                if (cmd != null) run(cmd) else {
+                if (acts.isNotEmpty()) run(acts) else {
                     say(listOf("Tushunmadim."), ding = false)
                     duck(false)
                 }
@@ -175,19 +185,28 @@ class VoiceService : Service(), RecognitionListener {
         }
     }
 
-    private fun run(cmd: VoiceCommands.Cmd) {
+    private fun run(acts: List<VoiceCommands.Action>) {
         awakeUntil = 0
         duck(false)
-        if (cmd == VoiceCommands.Cmd.SLEEP) {
-            say(listOf("Xo'p."), ding = false)
+        // Qidiruv so'zi aytilmagan bo'lsa — so'raymiz va keyingi gapni kutamiz
+        val search = acts.firstOrNull { it.cmd == VoiceCommands.Cmd.YT_SEARCH }
+        if (search != null && search.arg.isNullOrBlank()) {
+            awaitSearchUntil = System.currentTimeMillis() + 10_000
+            duck(true)
+            say(listOf("Nimani qidiray?"), ding = false)
+            main.postDelayed({ duck(false) }, 10_000)
             return
         }
         // Ob-havo o'zi gapiradi — "Xo'p" kerak emas
-        if (cmd != VoiceCommands.Cmd.WEATHER) say(listOf("Xo'p."), ding = false)
+        if (acts.none { it.cmd == VoiceCommands.Cmd.WEATHER }) say(listOf("Xo'p."), ding = false)
         main.post {
             val cb = onCommand
-            if (cb != null) cb(cmd)
-            else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (cb == null) {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return@post
+            }
+            // Bir nechta buyruq — ketma-ket, orasida kichik tanaffus (ilovalar ochilishga ulgursin)
+            acts.forEachIndexed { k, a -> main.postDelayed({ cb(a) }, k * 900L) }
         }
     }
 
