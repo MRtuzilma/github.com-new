@@ -3151,6 +3151,7 @@ class DashActivity : Activity() {
             in 17..21 -> "Xayrli kech."
             else -> "Xayrli tun."
         }
+        Diag.log("Ob-havo salomi: soat $h → $salom (planshet vaqt mintaqasi: ${java.util.TimeZone.getDefault().id})")
         val app = applicationContext
         Thread {
             val w = try { ObHavoOvoz.yuklash(lat, lon) } catch (e: Exception) { null }

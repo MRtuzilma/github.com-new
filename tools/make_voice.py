@@ -23,10 +23,11 @@ def num(n):
 PHRASES = ["Xayrli tong.", "Xayrli kun.", "Xayrli kech.", "Xayrli tun.", "Oq yo'l!"]
 PHRASES += ["Havo " + num(t) + " daraja." for t in range(-40, 51)]
 PHRASES += [
-    "Juda sovuq, qalin kiyinishni unutmang.",
-    "Sovuq, issiq kiyinishni unutmang.",
-    "Salqin, ustingizga kurtka oling.",
-    "Issiq, ko'proq suv iching.",
+    # Nuqta bilan — "Sovuq" dan keyin aniq to'xtam bo'lsin (kalit baribir vergulli matnga mos keladi)
+    "Juda sovuq. Qalin kiyinishni unutmang.",
+    "Sovuq. Issiq kiyinishni unutmang.",
+    "Salqin. Ustingizga kurtka oling.",
+    "Issiq. Ko'proq suv iching.",
     "Qor yog'ish ehtimoli bor. Yo'lda ehtiyot bo'ling.",
     "Momaqaldiroq bo'lish ehtimoli bor. Ehtiyot bo'ling.",
     "Yomg'ir yog'ish ehtimoli bor. Soyabon olishni unutmang.",
@@ -65,7 +66,7 @@ async def main():
         mp3 = os.path.join(tmp, "a.mp3")
         for attempt in range(5):
             try:
-                await edge_tts.Communicate(speakable(p), VOICE, rate="-5%").save(mp3)
+                await edge_tts.Communicate(speakable(p), VOICE, rate="-8%").save(mp3)
                 break
             except Exception as e:
                 print("qayta:", p, e, file=sys.stderr)
