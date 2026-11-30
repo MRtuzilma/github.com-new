@@ -33,7 +33,7 @@ PHRASES += ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust"
 PHRASES += ["Hozirgi tezlik", "kilometr soat.", "Chegara", "Bugun", "kilometr yurdik.", "Umumiy probeg", "kilometr.",
             "Moy almashtirishga", "kilometr qoldi.", "Moy almashtirish vaqti o'tgan!", "Servis daftarchasi to'ldirilmagan.",
             "Soat", "Arzimaydi!", "Xo'p, o'n daqiqa jim turaman.", "Topilmadi."]
-PHRASES += ["Labbay.", "Eshityapman.", "Sizni eshityapman.", "Tushunmadim.", "Xo'p.", "Nimani qidiray?"]
+PHRASES += ["Labbay.", "Eshityapman.", "Sizni eshityapman.", "Tushunmadim.", "Xo'p.", "Nimani qidiray?", "Iltimos, takrorlang."]
 PHRASES += ["Havo " + num(t) + " daraja." for t in range(-40, 51)]
 PHRASES += [
     # Nuqta bilan — "Sovuq" dan keyin aniq to'xtam bo'lsin (kalit baribir vergulli matnga mos keladi)

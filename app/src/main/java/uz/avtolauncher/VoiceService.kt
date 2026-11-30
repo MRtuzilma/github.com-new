@@ -19,8 +19,6 @@ import android.os.Looper
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
 import org.vosk.android.StorageService
 
 /**
@@ -30,7 +28,7 @@ import org.vosk.android.StorageService
  *  "Madina" → "Labbay." / "Eshityapman." / "Sizni eshityapman." (navbat bilan) → buyruqni 7 soniya kutadi.
  *  "Madina, YouTube'ni kattalashtir" — bir gapda ham bo'ladi.
  */
-class VoiceService : Service(), RecognitionListener {
+class VoiceService : Service() {
 
     companion object {
         private const val CHANNEL = "voice"
@@ -66,7 +64,11 @@ class VoiceService : Service(), RecognitionListener {
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private var speech: SpeechService? = null
+    // Mikrofon o'zimizda o'qiladi — ovoz kuchini animatsiyada ko'rsatish uchun
+    @Volatile private var listening = false
+    @Volatile private var paused = false
+    private var audioThread: Thread? = null
+    private var retries = 0
     private var awakeUntil = 0L
     private var replyIdx = 0
     private var focusReq: AudioFocusRequest? = null
@@ -126,23 +128,138 @@ class VoiceService : Service(), RecognitionListener {
     }
 
     private fun listen(m: Model) {
-        try {
-            val rec = Recognizer(m, 16000f)
-            speech = SpeechService(rec, 16000f).also { it.startListening(this) }
-            Diag.log("Madina: tinglash boshlandi")
+        val rec = try {
+            Recognizer(m, 16000f)
         } catch (e: Exception) {
-            Diag.log("Madina: mikrofon ochilmadi: $e")
+            Diag.log("Madina: tanish ishga tushmadi: $e")
             stopSelf()
+            return
+        }
+        listening = true
+        audioThread = Thread({
+            val minBuf = android.media.AudioRecord.getMinBufferSize(
+                16000, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT
+            )
+            val ar = try {
+                android.media.AudioRecord(
+                    android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                    android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBuf * 2, 6400)
+                )
+            } catch (e: Exception) {
+                null
+            }
+            if (ar == null || ar.state != android.media.AudioRecord.STATE_INITIALIZED) {
+                Diag.log("Madina: mikrofon ochilmadi")
+                main.post { stopSelf() }
+                return@Thread
+            }
+            ar.startRecording()
+            Diag.log("Madina: tinglash boshlandi")
+            val buf = ShortArray(1600) // 0,1 soniya
+            var lastPartial = ""
+            while (listening) {
+                val n = ar.read(buf, 0, buf.size)
+                if (n <= 0) continue
+                if (paused) continue
+                // Ovoz kuchi (animatsiya uchun)
+                var sum = 0.0
+                for (k in 0 until n) sum += buf[k].toDouble() * buf[k]
+                val rms = Math.sqrt(sum / n)
+                val lvl = ((rms - 300) / 4000).toFloat().coerceIn(0f, 1f)
+                main.post { wave?.setLevel(lvl) }
+                try {
+                    if (rec.acceptWaveForm(buf, n)) {
+                        val r = rec.result
+                        lastPartial = ""
+                        main.post { handle(r) }
+                    } else if (overlay != null) {
+                        val p = try { JSONObject(rec.partialResult).optString("partial") } catch (e: Exception) { "" }
+                        if (p != lastPartial) {
+                            lastPartial = p
+                            main.post { showHeard(p) }
+                        }
+                    }
+                } catch (e: Exception) {
+                }
+            }
+            try {
+                ar.stop()
+                ar.release()
+            } catch (e: Exception) {
+            }
+            try { rec.close() } catch (e: Exception) { }
+        }, "madina-mic").apply { start() }
+    }
+
+    // =================== "Eshityapman" animatsiyasi (shaffof oyna) ===================
+
+    private var overlay: android.widget.FrameLayout? = null
+    private var wave: VoiceWaveView? = null
+    private var heardText: android.widget.TextView? = null
+    private val hideOverlayRun = Runnable { hideOverlay() }
+
+    private fun showOverlay(seconds: Long) {
+        main.removeCallbacks(hideOverlayRun)
+        main.postDelayed(hideOverlayRun, seconds)
+        if (overlay != null) return
+        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) return
+        val wm = getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+        val accent = try { LauncherTheme.palette(this).accent } catch (e: Exception) { 0xFF35D0BA.toInt() }
+        val root = android.widget.FrameLayout(this)
+        root.setBackgroundColor(0x99000000.toInt())
+        val wv = VoiceWaveView(this, accent)
+        root.addView(wv, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val d = resources.displayMetrics.density
+        val tv = android.widget.TextView(this).apply {
+            text = "Eshityapman…"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 22f
+            gravity = android.view.Gravity.CENTER
+            setShadowLayer(8 * d, 0f, 0f, 0xFF000000.toInt())
+            setPadding((24 * d).toInt(), 0, (24 * d).toInt(), (48 * d).toInt())
+        }
+        root.addView(tv, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
+        val type = if (Build.VERSION.SDK_INT >= 26) android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE
+        val lp = android.view.WindowManager.LayoutParams(
+            -1, -1, type,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            android.graphics.PixelFormat.TRANSLUCENT
+        )
+        try {
+            root.alpha = 0f
+            wm.addView(root, lp)
+            root.animate().alpha(1f).setDuration(200).start()
+            overlay = root
+            wave = wv
+            heardText = tv
+        } catch (e: Exception) {
+            Diag.log("Madina: animatsiya oynasi ochilmadi: $e")
         }
     }
 
+    private fun showHeard(p: String) {
+        if (p.isNotBlank()) heardText?.text = "«$p»"
+    }
+
+    private fun hideOverlay() {
+        main.removeCallbacks(hideOverlayRun)
+        val o = overlay ?: return
+        overlay = null
+        wave = null
+        heardText = null
+        o.animate().alpha(0f).setDuration(220).withEndAction {
+            try {
+                (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).removeView(o)
+            } catch (e: Exception) {
+            }
+        }.start()
+    }
+
     // =================== Natijalar ===================
-
-    override fun onPartialResult(hypothesis: String?) {}
-
-    override fun onResult(hypothesis: String?) = handle(hypothesis)
-
-    override fun onFinalResult(hypothesis: String?) = handle(hypothesis)
 
     /** "YouTube'dan qidir" dan keyin qidiruv so'zini kutish (shu vaqtgacha). */
     private var awaitSearchUntil = 0L
@@ -176,6 +293,8 @@ class VoiceService : Service(), RecognitionListener {
                 else {
                     // Faqat chaqiriq — javob beramiz va buyruqni kutamiz
                     awakeUntil = now + 8000
+                    retries = 0
+                    showOverlay(8500)
                     duck(true)
                     say(listOf(REPLIES[replyIdx++ % REPLIES.size]), ding = false)
                     main.postDelayed({ if (System.currentTimeMillis() >= awakeUntil) duck(false) }, 8200)
@@ -184,10 +303,20 @@ class VoiceService : Service(), RecognitionListener {
             now < awakeUntil -> {
                 val acts = VoiceCommands.parse(text)
                 Diag.log("Madina eshitdi: \"$text\" → ${if (acts.isEmpty()) "tushunmadi" else acts.joinToString { it.cmd.label }}")
-                awakeUntil = 0
-                if (acts.isNotEmpty()) run(acts) else {
+                if (acts.isNotEmpty()) run(acts)
+                else if (retries < 2) {
+                    // Tushunmadi — takrorlashni so'raydi va yana tinglaydi
+                    retries++
+                    awakeUntil = System.currentTimeMillis() + 9000
+                    heardText?.text = "Iltimos, takrorlang"
+                    showOverlay(9500)
+                    say(listOf("Iltimos, takrorlang."), ding = false)
+                } else {
+                    awakeUntil = 0
+                    retries = 0
                     say(listOf("Tushunmadim."), ding = false)
                     duck(false)
+                    hideOverlay()
                 }
             }
         }
@@ -195,11 +324,18 @@ class VoiceService : Service(), RecognitionListener {
 
     private fun run(acts: List<VoiceCommands.Action>) {
         awakeUntil = 0
+        retries = 0
         duck(false)
+        // Bajarilgan buyruqni qisqa ko'rsatib, animatsiyani yopamiz
+        heardText?.text = "✓ " + acts.joinToString(" · ") { it.cmd.label }
+        main.removeCallbacks(hideOverlayRun)
+        main.postDelayed(hideOverlayRun, 1200)
         // Qidiruv so'zi aytilmagan bo'lsa — so'raymiz va keyingi gapni kutamiz
         val search = acts.firstOrNull { it.cmd == VoiceCommands.Cmd.YT_SEARCH }
         if (search != null && search.arg.isNullOrBlank()) {
             awaitSearchUntil = System.currentTimeMillis() + 10_000
+            showOverlay(10_500)
+            heardText?.text = "Nimani qidiray?"
             duck(true)
             say(listOf("Nimani qidiray?"), ding = false)
             main.postDelayed({ duck(false) }, 10_000)
@@ -226,9 +362,9 @@ class VoiceService : Service(), RecognitionListener {
 
     /** Javob paytida o'z ovozimizni eshitib qolmaslik uchun tinglash to'xtab turadi. */
     private fun say(list: List<String>, ding: Boolean) {
-        speech?.setPause(true)
+        paused = true
         ObHavoOvoz.Ovoz.ayt(this, list, ding = ding, pauza = 150L)
-        main.postDelayed({ speech?.setPause(false) }, 1400)
+        main.postDelayed({ paused = false }, 1300L + 500L * list.size)
     }
 
     /** Chaqirilganda musiqa ovozi pasayadi — buyruq yaxshi eshitilsin. */
@@ -250,21 +386,11 @@ class VoiceService : Service(), RecognitionListener {
         }
     }
 
-    override fun onError(exception: Exception?) {
-        Diag.log("Madina: xato: $exception")
-    }
-
-    override fun onTimeout() {}
-
     override fun onDestroy() {
         running = false
         duck(false)
-        try {
-            speech?.stop()
-            speech?.shutdown()
-        } catch (e: Exception) {
-        }
-        speech = null
+        listening = false
+        hideOverlay()
         @Suppress("DEPRECATION")
         stopForeground(true)
         Diag.log("Madina: tinglash to'xtadi")
