@@ -1,0 +1,22 @@
+name: Ovoz modeli tekshiruvi
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Model
+        run: |
+          curl -fL --retry 5 -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-uz-0.22.zip
+          unzip -q m.zip
+          ls -laR vosk-model-small-uz-0.22 | head -60
+          du -sh vosk-model-small-uz-0.22
+          W=$(find vosk-model-small-uz-0.22 -name words.txt | head -1)
+          echo "WORDS=$W"; wc -l $W || true
+          for w in madina labbay youtube youtubeni yutub yutubni yutubi kattalashtir kattalashtiring kichraytir kichraytiring keyingi oldingi qo\'shiq qoʻshiq qoshiq to\'xtat toʻxtat toxtat davom et ovozni ovoz balandlat baland pasaytir past uyga ishga yo\'l yoʻl yol ob-havo obhavo havo ayt soat telegram telegramni yandeks yandex yandeksni musiqa muzika muzikani musiqani antiradar antiradarni radar ekran ekranni bluetooth blutuz blyutuz vayfay wifi vay fay och oching ulan ulang navigator navigatorni o\'tkaz oʻtkaz otkaz pauza stop to\'xta qo\'y bos; do
+            if grep -qx -- "$w" "$W"; then echo "BOR  $w"; else echo "YO'Q $w"; fi
+          done
+          grep -E "^(o|g)" $W | head -5; grep -c "ʻ" $W || true; grep -c "'" $W || true
+          grep -iE "^(you|yut|teleg|yand|ant|blu|vay|wi|nav|mus|muz|kontr)" $W | head -60
