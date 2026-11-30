@@ -197,7 +197,7 @@ object VoiceCommands {
                     when {
                         btEkran -> add(Cmd.BTEKRAN_ON)
                         !open && ctxHas(i) { isSound(it) } -> add(Cmd.UNMUTE)
-                        open && ctxHas(i) { isNav(it) } -> add(Cmd.NAV_BACK)
+                        open && ctxHas(i) { isNav(it) } && !ctxHas(i) { isMusicApp(it) } -> add(Cmd.NAV_BACK)
                         ctxHas(i) { p(it, "telegram", "telegrm", "tilegram") } -> add(Cmd.TELEGRAM)
                         ctxHas(i) { isMusicApp(it) } && ctxHas(i) { isNav(it) || p(it, "yandeks") } -> add(Cmd.MUSIC)
                         ctxHas(i) { it.contains("radar") || p(it, "kontra", "contra") } -> add(Cmd.RADAR)
