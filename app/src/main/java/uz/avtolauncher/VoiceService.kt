@@ -209,7 +209,11 @@ class VoiceService : Service() {
     private var onlineMode = 0 // 1 — buyruq, 2 — qidiruv so'zi
 
     /** Internet bor va planshetda Google nutq xizmati bo'lsa — buyruqni u tinglaydi (oflayn model faqat "Madina" ni kutadi). */
-    private fun canOnline(): Boolean = try {
+    // Foydalanuvchi so'rovi bilan Google ishlatilmaydi — Madina faqat ilova ichidagi oflayn model bilan tinglaydi
+    private fun canOnline(): Boolean = false
+
+    @Suppress("unused")
+    private fun canOnlineGoogle(): Boolean = try {
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) false
         else {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
