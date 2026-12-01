@@ -189,7 +189,9 @@ object VoiceCommands {
                     val back = sentence.any { p(it, "orqaga", "ortga") }
                     add(if (back) Cmd.SEEK_BACK else Cmd.SEEK_FWD, (parseNum(ctx(i)) ?: 10).toString())
                 }
-                p(x, "oldinga") && !sentence.any { p(it, "soniya", "sekund") } && sentence.any { isSong(it) || isYt(it) } -> add(Cmd.SEEK_FWD, "10")
+                // "oldinga" (oldingi emas!) — videoni oldinga surish
+                p(x, "oldinga") && !sentence.any { p(it, "soniya", "sekund") } && !sentence.any { isNav(it) } ->
+                    add(Cmd.SEEK_FWD, (parseNum(ctx(i)) ?: 10).toString())
                 // YouTube'dan qidirish: "YouTube'dan xorazmcha qo'shiqlar qidir" yoki "YouTube'dan qidir" (keyin aytiladi)
                 p(x, "qidir", "izla", "kidir", "kidar", "qidar", "qedir", "qidiruv") || x == "top" || x == "toping" || x == "topgin" -> {
                     val q = (ctx(i) + w.drop(i + 1)).filterNot {
