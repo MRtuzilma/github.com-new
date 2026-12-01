@@ -30,7 +30,7 @@ object VoiceCommands {
         YT_HOME("YouTube bosh sahifasi"), BG_TOGGLE("Fon rejimi"), NAV_BACK("Navigator'ni qaytarish"),
         BRIGHT_UP("Yorqinlikni oshirish"), BRIGHT_DOWN("Yorqinlikni pasaytirish"), BRIGHT_MAX("Yorqinlik maksimal"),
         THEME_DAY("Kunduzgi rejim"), THEME_NIGHT("Tungi rejim"), SCREEN_OFF("Ekranni o'chirish / bloklash"),
-        OPEN_APP("Ilovani nomi bilan ochish")
+        OPEN_APP("Ilovani nomi bilan ochish"), REPEAT("Yana (oxirgi buyruq)")
     }
 
     /** Buyruq va (qidiruv uchun) matn. arg = "" — qidiruv so'zini keyingi gapda kutish. */
@@ -149,6 +149,11 @@ object VoiceCommands {
             val sentence = w
             when {
                 p(x, "jim") -> add(Cmd.SLEEP)
+                x == "yana" && w.size <= 3 && out.isEmpty() -> add(Cmd.REPEAT)
+                p(x, "almashtir", "yoqmadi", "yoqmayapti") && !ctxHas(i) { isBright(it) } -> add(Cmd.NEXT)
+                (x == "ot" || x == "oting") && (ctxHas(i) { isSong(it) || p(it, "keyingi") }) -> add(Cmd.NEXT)
+                p(x, "kopayt") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_UP else Cmd.VOL_UP)
+                p(x, "pastroq", "sekinroq", "pastlat") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_DOWN else Cmd.VOL_DOWN)
                 p(x, "blokla", "bloka", "qulfla", "blok", "zablok") -> add(Cmd.SCREEN_OFF)
                 p(x, "rahmat", "raxmat", "tashakkur") -> add(Cmd.THANKS)
                 p(x, "saqla") -> when {
@@ -238,8 +243,16 @@ object VoiceCommands {
                 // "qo'shiqni qo'y" — davom; "keyingi qo'shiqni qo'y" — faqat keyingisi (qo'shimcha "davom" emas)
                 (x == "qoy" || p(x, "qoyib", "qoying", "qoygin")) -> {
                     val last = out.lastOrNull()?.cmd
-                    if (last == Cmd.NEXT || last == Cmd.PREV || last == Cmd.RESTART) fired = true
-                    else if (ctxHas(i) { isSong(it) } || ctx(i).isEmpty()) add(Cmd.PLAY) else fired = false
+                    val extra = ctx(i).filterNot { isSong(it) || p(it, "boshqa", "bitta", "biror", "menga", "iltimos", "shu", "yana") || isYt(it) }
+                    when {
+                        last == Cmd.NEXT || last == Cmd.PREV || last == Cmd.RESTART -> fired = true
+                        // "o'zbekcha qo'shiq qo'y", "Sherali Jo'rayev qo'shiqlarini qo'y" — YouTube'dan qidirib qo'yadi
+                        ctxHas(i) { isSong(it) } && extra.isNotEmpty() ->
+                            add(Cmd.YT_SEARCH, (extra + ctx(i).filter { isSong(it) }.take(1)).joinToString(" "))
+                        ctxHas(i) { p(it, "boshqa") } -> add(Cmd.NEXT)
+                        ctxHas(i) { isSong(it) } || ctx(i).isEmpty() -> add(Cmd.PLAY)
+                        else -> fired = false
+                    }
                 }
                 p(x, "uyga", "uyimga") -> add(Cmd.ROUTE_HOME)
                 p(x, "ishga", "ishxona", "ishimga") -> add(Cmd.ROUTE_WORK)

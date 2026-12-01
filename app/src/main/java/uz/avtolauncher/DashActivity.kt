@@ -1337,7 +1337,7 @@ class DashActivity : Activity() {
         val cleaned = list.filter { Slots.isValid(this, it) }
         if (cleaned.size != list.size) Slots.saveDock(this, cleaned)
         // Hech narsa o'zgarmagan bo'lsa — qayta chizmaymiz (surilgan joy saqlanadi)
-        val key = cleaned.joinToString("|") + "#" + pal.hashCode() + "#" + Service.oilLevel(this)
+        val key = cleaned.joinToString("|") + "#" + pal.hashCode() + "#" + Service.oilLevel(this) + "#" + voiceOn() + VoiceService.running
         if (key == dockKey && dockRow.childCount > 0) return
         dockKey = key
         dockRow.removeAllViews()
@@ -1355,6 +1355,14 @@ class DashActivity : Activity() {
                             2 -> 0xFFFF5468.toInt()
                             1 -> 0xFFFFA62B.toInt()
                             else -> pal.accent
+                        }
+                    )
+                    // 🎙 Madina: o'chiq — kulrang, yoqilgan (Bluetooth kutmoqda) — xira, tinglayapti — yorqin yashil
+                    key == Slots.VOICE -> LauncherTheme.tint(
+                        when {
+                            !voiceOn() -> pal.textDim
+                            VoiceService.running -> 0xFF34D399.toInt()
+                            else -> LauncherTheme.withAlpha(pal.accent, 0x99)
                         }
                     )
                     Slots.isBuiltin(key) -> LauncherTheme.tint(pal.accent)
@@ -3149,9 +3157,11 @@ class DashActivity : Activity() {
             }
             Diag.log("Madina: Bluetooth ulangan — tinglash yoqilmoqda")
             VoiceService.start(this)
+            handler.postDelayed({ buildDock() }, 600)
         } else if (!want && VoiceService.running) {
             Diag.log("Madina: o'chirildi yoki Bluetooth uzildi")
             VoiceService.stop(this)
+            handler.postDelayed({ buildDock() }, 600)
         }
     }
 
@@ -3161,6 +3171,7 @@ class DashActivity : Activity() {
         if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 93)
         }
+        handler.postDelayed({ buildDock() }, 600)
         Toast.makeText(
             this,
             if (on) "🎙 Madina yoqildi — mashina Bluetooth'iga ulanganda \"Madina\" deb chaqiring"
@@ -3234,7 +3245,7 @@ class DashActivity : Activity() {
                     val c = java.util.Calendar.getInstance()
                     madinaSay(listOf("Bugun", ordinalWord(c.get(java.util.Calendar.DAY_OF_MONTH)), MONTHS_UZ[c.get(java.util.Calendar.MONTH)]))
                 }
-                VoiceCommands.Cmd.THANKS, VoiceCommands.Cmd.SLEEP -> {}
+                VoiceCommands.Cmd.THANKS, VoiceCommands.Cmd.SLEEP, VoiceCommands.Cmd.REPEAT -> {}
                 VoiceCommands.Cmd.SAVE_HOME -> savePlaceHere(Slots.HOME)
                 VoiceCommands.Cmd.SAVE_WORK -> savePlaceHere(Slots.WORK)
                 VoiceCommands.Cmd.MUTE -> if (Build.VERSION.SDK_INT >= 23) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)

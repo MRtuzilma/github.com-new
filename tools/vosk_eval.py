@@ -25,6 +25,14 @@ CASES = [
  ("Madina, batareyka foizini ko'rsat", "SHOW_BATTERY"), ("Madina, soatni ko'rsat", "CLOCK"), ("Madina, ekranni o'chir", "SCREEN_OFF"),
  ("Madina, Bluetoothga ulan", "BLUETOOTH"), ("Madina, vayfayga ulan", "WIFI"), ("Madina, yorqinlikni oshir", "BRIGHT_UP"),
  ("Madina, jim bo'l", "SLEEP"), ("Madina, rahmat", "THANKS"),
+ ("Madina, qo'shiqni almashtir", "NEXT"), ("Madina, bu qo'shiq yoqmadi", "NEXT"), ("Madina, boshqa qo'shiq qo'y", "NEXT"),
+ ("Madina, keyingisiga o't", "NEXT"), ("Madina, o'zbekcha qo'shiq qo'y", "YT_SEARCH"), ("Madina, xorazmcha qo'shiqlar qo'y", "YT_SEARCH"),
+ ("Madina, musiqa qo'y", "PLAY"), ("Madina, to'xta", "PAUSE"), ("Madina, ovozni ko'paytir", "VOL_UP"), ("Madina, balandroq", "VOL_UP"),
+ ("Madina, pastroq", "VOL_DOWN"), ("Madina, ovozni kamaytir", "VOL_DOWN"), ("Madina, yana", "REPEAT"),
+ ("Madina, xaritani och", "NAV_BACK"), ("Madina, navigatorni och", "NAV_BACK"), ("Madina, uyga olib bor", "ROUTE_HOME"),
+ ("Madina, ekranni kattaroq qil", "YT_BIG"), ("Madina, havo qanaqa", "WEATHER"), ("Madina, soat nechchi bo'ldi", "TIME_SAY"),
+ ("Madina, telegram", "TELEGRAM"), ("Madina, ekranni blokla", "SCREEN_OFF"), ("Madina, yorqinlikni pasaytir", "BRIGHT_DOWN"),
+ ("Madina, o'n soniya oldinga", "SEEK_FWD"), ("Madina, qo'shiqni boshidan qo'y", "RESTART"), ("Madina, moy almashtirishga qancha qoldi", "OIL_SAY"),
 ]
 VOICES = ["uz-UZ-SardorNeural", "uz-UZ-MadinaNeural"]
 VARIANTS = [("+0%", None), ("+12%", "car")]  # oddiy va tezroq + mashina shovqini

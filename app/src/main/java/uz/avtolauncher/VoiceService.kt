@@ -427,6 +427,9 @@ class VoiceService : Service() {
     /** "YouTube'dan qidir" dan keyin qidiruv so'zini kutish (shu vaqtgacha). */
     private var awaitSearchUntil = 0L
     private var sleepUntil = 0L
+    /** Buyruqdan keyin 6 soniya "Madina" demasdan yana buyruq berish mumkin ("keyingisi", "yana"). */
+    private var followUntil = 0L
+    private var lastActs: List<VoiceCommands.Action> = emptyList()
 
     /** Bu buyruqlarda Madina o'zi javob beradi — "Xo'p" aytilmaydi. */
     private val TALKING = setOf(
@@ -464,6 +467,15 @@ class VoiceService : Service() {
             return
         }
         val afterWake = VoiceCommands.wake(text)
+        // Davomiy buyruq: oldingi buyruqdan keyin "Madina" demasdan — faqat aniq buyruq bo'lsa (aks holda jim)
+        if (afterWake == null && now < followUntil && now >= awakeUntil) {
+            val acts = VoiceCommands.best(all)
+            if (acts.isNotEmpty() && acts.none { it.cmd == VoiceCommands.Cmd.OPEN_APP }) {
+                Diag.log("Madina (davomi) eshitdi: \"$text\" → ${acts.joinToString { it.cmd.label }}")
+                run(acts)
+            }
+            return
+        }
         when {
             afterWake != null -> {
                 val acts = VoiceCommands.parse(afterWake)
@@ -491,7 +503,15 @@ class VoiceService : Service() {
         }
     }
 
-    private fun run(acts: List<VoiceCommands.Action>) {
+    private fun run(acts0: List<VoiceCommands.Action>) {
+        // "Yana" — oxirgi buyruqni takrorlash
+        val acts = if (acts0.any { it.cmd == VoiceCommands.Cmd.REPEAT }) lastActs else acts0
+        if (acts.isEmpty()) {
+            notUnderstood(false)
+            return
+        }
+        if (acts.none { it.cmd == VoiceCommands.Cmd.SLEEP || it.cmd == VoiceCommands.Cmd.YT_SEARCH }) lastActs = acts
+        followUntil = System.currentTimeMillis() + 6000
         awakeUntil = 0
         retries = 0
         duck(false)
