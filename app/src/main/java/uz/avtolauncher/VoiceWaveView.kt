@@ -2,41 +2,65 @@ package uz.avtolauncher
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.graphics.Typeface
 import android.view.View
 import android.view.animation.LinearInterpolator
 
 /**
- * "Madina eshityapti" animatsiyasi: o'rtada yorug' doira va ovozingizga qarab
- * tebranadigan to'lqin ustunlari (balandligi mikrofondagi ovoz kuchiga bog'liq).
+ * "Madina eshityapti" animatsiyasi:
+ *  • o'rtada aylanib turuvchi rang-barang nur halqa (Siri / Alisa uslubida);
+ *  • ichida ovozingizga qarab to'lqinlanadigan uch qatlamli silliq to'lqin;
+ *  • tepada "MADINA" yozuvi.
+ * Hammasi ovoz kuchiga bog'liq: gapirsangiz jonlanadi, jim tursangiz sokin "nafas oladi".
  */
 class VoiceWaveView(ctx: Context, private val accent: Int) : View(ctx) {
 
     private val d = resources.displayMetrics.density
-    private var level = 0f        // 0..1 — hozirgi ovoz kuchi
-    private var shown = 0f        // silliq qiymat
-    private var phase = 0f
-    private val bars = 9
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val core = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val r = RectF()
+    private var level = 0f
+    private var shown = 0f
+    private var t = 0f
+    private var rot = 0f
+
+    private val ringColors = intArrayOf(accent, 0xFF4FC3F7.toInt(), 0xFF9575CD.toInt(), 0xFFF06292.toInt(), 0xFFFFB74D.toInt(), accent)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val ringGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glass = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wavePaints = List(3) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND } }
+    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xDDFFFFFF.toInt()
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        letterSpacing = 0.35f
+    }
+    private val m = Matrix()
+    private val path = Path()
 
     private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1000
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener {
-            phase += 0.18f
-            shown += (level - shown) * 0.25f
-            level *= 0.92f // ovoz to'xtasa — sekin pasayadi
+            t += 0.06f + shown * 0.12f
+            rot = (rot + 1.2f + shown * 4f) % 360f
+            shown += (level - shown) * 0.22f
+            level *= 0.9f
             invalidate()
         }
+    }
+
+    init {
+        setLayerType(LAYER_TYPE_SOFTWARE, null) // nur (blur) uchun
     }
 
     fun setLevel(v: Float) {
@@ -56,37 +80,58 @@ class VoiceWaveView(ctx: Context, private val accent: Int) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val base = minOf(width, height) * 0.16f
-        // Tashqi nur
-        val gr = base * (1.9f + shown * 0.9f + 0.08f * Math.sin(phase * 0.6).toFloat())
-        glow.shader = RadialGradient(
-            cx, cy, gr,
-            intArrayOf(withA(accent, 0x88), withA(accent, 0x30), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
-        )
-        c.drawCircle(cx, cy, gr, glow)
-        // Ichki doira
-        val cr = base * (1f + shown * 0.25f)
-        core.shader = RadialGradient(
-            cx - cr * 0.3f, cy - cr * 0.3f, cr * 1.4f,
-            intArrayOf(withA(Color.WHITE, 0x55), withA(accent, 0xEE), withA(accent, 0xAA)),
-            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-        )
-        c.drawCircle(cx, cy, cr, core)
-        // To'lqin ustunlari (doira ichida)
-        val bw = cr * 0.12f
-        val gap = bw * 0.75f
-        val total = bars * bw + (bars - 1) * gap
-        var x = cx - total / 2f
-        barPaint.color = Color.WHITE
-        for (i in 0 until bars) {
-            val mid = 1f - Math.abs(i - (bars - 1) / 2f) / (bars / 2f) * 0.55f
-            val wob = (0.55f + 0.45f * Math.sin((phase + i * 0.9f).toDouble()).toFloat())
-            val h = cr * (0.12f + (0.18f + shown * 1.05f) * mid * wob)
-            r.set(x, cy - h / 2f, x + bw, cy + h / 2f)
-            c.drawRoundRect(r, bw / 2f, bw / 2f, barPaint)
-            x += bw + gap
+        val r = minOf(width, height) * 0.14f
+        val breathe = 1f + 0.03f * Math.sin(t * 0.8).toFloat()
+        val rr = r * (breathe + shown * 0.18f)
+
+        // 1) Yumshoq tashqi nur
+        val hr = rr * (2.6f + shown * 0.8f)
+        halo.shader = RadialGradient(cx, cy, hr, intArrayOf(withA(accent, 0x55), withA(0xFF9575CD.toInt(), 0x22), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, hr, halo)
+
+        // 2) Shisha ichki doira
+        glass.shader = RadialGradient(cx, cy - rr * 0.3f, rr * 1.3f, intArrayOf(0x55FFFFFF, 0x22000000, 0x66000000), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, rr, glass)
+
+        // 3) Aylanuvchi rang-barang halqa (+ nur)
+        val sweep = SweepGradient(cx, cy, ringColors, null)
+        m.setRotate(rot, cx, cy)
+        sweep.setLocalMatrix(m)
+        ringGlow.shader = sweep
+        ringGlow.strokeWidth = r * 0.22f
+        ringGlow.maskFilter = BlurMaskFilter(r * 0.25f, BlurMaskFilter.Blur.NORMAL)
+        ringGlow.alpha = (140 + 115 * shown).toInt().coerceAtMost(255)
+        c.drawCircle(cx, cy, rr, ringGlow)
+        ring.shader = sweep
+        ring.strokeWidth = r * 0.07f
+        c.drawCircle(cx, cy, rr, ring)
+
+        // 4) Ichki to'lqinlar (ovoz kuchiga qarab)
+        val ww = rr * 1.5f
+        val colors = intArrayOf(0xFFFFFFFF.toInt(), 0xFF4FC3F7.toInt(), 0xFFF06292.toInt())
+        for (k in 0 until 3) {
+            val p = wavePaints[k]
+            p.strokeWidth = r * (0.06f - k * 0.012f)
+            p.shader = LinearGradient(cx - ww / 2, cy, cx + ww / 2, cy,
+                intArrayOf(Color.TRANSPARENT, withA(colors[k], if (k == 0) 0xFF else 0xAA), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            path.reset()
+            val amp = rr * (0.06f + shown * (0.42f - k * 0.1f))
+            val freq = 2.2f + k * 0.7f
+            val steps = 48
+            for (s in 0..steps) {
+                val u = s / steps.toFloat()
+                val x = cx - ww / 2 + ww * u
+                val env = Math.sin(Math.PI * u).toFloat() // chetlarda so'nadi
+                val y = cy + amp * env * Math.sin((u * freq * Math.PI * 2 + t * (1.4f + k * 0.5f) + k)).toFloat()
+                if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            c.drawPath(path, p)
         }
+
+        // 5) Yozuv
+        title.textSize = r * 0.24f
+        c.drawText("MADINA", cx, cy - rr - r * 0.75f, title)
     }
 
     private fun withA(c: Int, a: Int) = (c and 0x00FFFFFF) or (a shl 24)

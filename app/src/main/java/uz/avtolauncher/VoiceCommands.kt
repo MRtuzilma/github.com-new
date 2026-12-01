@@ -97,9 +97,9 @@ object VoiceCommands {
     private fun isYt(w: String) = p(w, "yout", "yutub", "yotub", "yutib", "yotib", "utub", "yuotub", "yootub", "yutyub", "yutup", "yotup", "video", "klip") ||
             f(w, "youtube", "yutubni", "yotubni")
     private fun isNav(w: String) = p(w, "yandeks", "yandex", "navigat", "xarita", "karta") || f(w, "yandeks", "navigator")
-    private fun isBt(w: String) = p(w, "blu", "bluetooth", "blutuz", "blyutuz", "bulut", "bilet", "blet", "bt", "biti") || f(w, "bluetooth", "blutuz")
+    private fun isBt(w: String) = p(w, "blu", "bluetooth", "blutuz", "blyutuz", "bulut", "bilet", "blet", "bt", "biti", "tortish", "blyu") || f(w, "bluetooth", "blutuz")
     private fun isEkran(w: String) = p(w, "ekran", "ikran")
-    private fun isSound(w: String) = p(w, "ovoz", "zvuk", "tovush", "ovuz")
+    private fun isSound(w: String) = p(w, "ovoz", "zvuk", "tovush", "ovuz", "zuk", "ruk", "yuk")
     private fun isSong(w: String) = p(w, "qoshiq", "qoshig", "koshiq", "musiqa", "muzik", "musik", "video")
     private fun isMusicApp(w: String) = p(w, "musiqa", "muzika", "muzik", "musik")
     private fun isBright(w: String) = p(w, "yorqin", "yoruq", "yorug", "yarqin", "yarkost", "svet")
@@ -166,7 +166,7 @@ object VoiceCommands {
                     val n = parseNum(ctx(i).filterNot { isSound(it) })
                     if (n != null) add(Cmd.VOL_SET, n.coerceIn(0, 100).toString()) else fired = false
                 }
-                p(x, "necha", "qancha", "nechchi") && !p(x, "nechanchi") -> when {
+                p(x, "necha", "qancha", "nechchi", "nechi") && !p(x, "nechanchi") -> when {
                     ctxHas(i) { p(it, "soat", "vaqt") } -> add(Cmd.TIME_SAY)
                     ctxHas(i) { p(it, "tezlik") } -> add(Cmd.SPEED_SAY)
                     ctxHas(i) { p(it, "moy") } || sentence.any { p(it, "moy") } -> add(Cmd.OIL_SAY)
@@ -186,9 +186,13 @@ object VoiceCommands {
                 }
                 p(x, "oldinga") && !sentence.any { p(it, "soniya", "sekund") } && sentence.any { isSong(it) || isYt(it) } -> add(Cmd.SEEK_FWD, "10")
                 // YouTube'dan qidirish: "YouTube'dan xorazmcha qo'shiqlar qidir" yoki "YouTube'dan qidir" (keyin aytiladi)
-                p(x, "qidir", "izla", "top") && !p(x, "topshir") -> {
-                    val q = (ctx(i) + w.drop(i + 1)).filterNot { isYt(it) || it == "dan" || p(it, "qidir", "izla") || p(it, "madin") }
-                    add(Cmd.YT_SEARCH, q.joinToString(" "))
+                p(x, "qidir", "izla", "kidir", "kidar", "qidar", "qedir", "qidiruv") || (p(x, "top") && !p(x, "topshir")) -> {
+                    val q = (ctx(i) + w.drop(i + 1)).filterNot {
+                        isYt(it) || it == "dan" || p(it, "qidir", "izla", "kidir", "kidar", "top", "madin", "menga", "iltimos", "ber")
+                    }
+                    // "qo'shiq qidir" — nimani qidirishni keyin so'raymiz (umumiy so'zning o'zi qidirilmaydi)
+                    val generic = q.all { p(it, "qoshiq", "musiqa", "muzika", "video", "klip", "narsa", "biror", "bitta") }
+                    add(Cmd.YT_SEARCH, if (generic) "" else q.joinToString(" "))
                     return out // qidiruvdan keyingi so'zlar — qidiruv matni
                 }
                 p(x, "katta", "kengay", "toliq") || f(x, "kattalashtir", "kattalash") -> when {
@@ -206,10 +210,11 @@ object VoiceCommands {
                     else -> fired = false
                 }
                 // "ovoz balandligini ko'rsat" — ko'rsatish, balandlatish emas
-                p(x, "baland", "oshir", "kotar", "kuchay", "qattiq") && w.drop(i + 1).take(2).any { p(it, "korsat", "kursat") } -> fired = false
-                p(x, "baland", "oshir", "kotar", "kuchay", "qattiq") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_UP else Cmd.VOL_UP)
+                p(x, "baland", "oshir", "kotar", "kota", "katar", "kuchay", "qattiq") && w.drop(i + 1).take(2).any { p(it, "korsat", "kursat") } -> fired = false
+                p(x, "baland", "oshir", "kotar", "kota", "katar", "kuchay", "qattiq") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_UP else Cmd.VOL_UP)
                 p(x, "pasay", "kamay", "sekinla", "pastla") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_DOWN else Cmd.VOL_DOWN)
-                p(x, "ochir", "uchir") -> when {
+                // "o'chir" ko'pincha "ochar", "ochiq" bo'lib eshitiladi
+                p(x, "ochir", "uchir", "ochar", "ochiq", "uchar") -> when {
                     btEkran -> add(Cmd.BTEKRAN_OFF)
                     ctxHas(i) { isSound(it) } -> add(Cmd.MUTE)
                     ctxHas(i) { isEkran(it) } -> add(Cmd.SCREEN_OFF)
@@ -217,7 +222,8 @@ object VoiceCommands {
                 }
                 p(x, "toxtat", "toxta", "pauza", "stop", "tuxtat") || f(x, "toxtat") -> add(Cmd.PAUSE)
                 p(x, "davom") -> add(Cmd.PLAY)
-                p(x, "keyingi", "otkaz", "otkiz", "utkaz", "kiyingi") || f(x, "keyingi") -> add(Cmd.NEXT)
+                p(x, "keyingi", "otkaz", "otkiz", "utkaz", "kiyingi", "otgach", "otkazib", "utqaz", "otqaz") || f(x, "keyingi") ||
+                        ((x == "otga" || x == "otka") && ctxHas(i) { isSong(it) }) -> add(Cmd.NEXT)
                 p(x, "oldingi", "avvalgi") -> add(Cmd.PREV)
                 p(x, "qaytar", "orqaga") -> {
                     val last = out.lastOrNull()?.cmd
@@ -237,7 +243,7 @@ object VoiceCommands {
                 }
                 p(x, "uyga", "uyimga") -> add(Cmd.ROUTE_HOME)
                 p(x, "ishga", "ishxona", "ishimga") -> add(Cmd.ROUTE_WORK)
-                p(x, "och", "ochib", "oching", "ochgin") || x == "yoq" || p(x, "yoqib", "yoqing", "yoqgin", "yoqsang") -> {
+                (p(x, "och", "ochib", "oching", "ochgin") && !p(x, "ochga")) || x == "yoq" || p(x, "yoqib", "yoqing", "yoqgin", "yoqsang") -> {
                     val open = p(x, "och")
                     when {
                         btEkran -> add(Cmd.BTEKRAN_ON)
@@ -245,7 +251,7 @@ object VoiceCommands {
                         open && ctxHas(i) { isNav(it) } && !ctxHas(i) { isMusicApp(it) } -> add(Cmd.NAV_BACK)
                         ctxHas(i) { p(it, "telegram", "telegrm", "tilegram") || f(it, "telegram") } -> add(Cmd.TELEGRAM)
                         ctxHas(i) { isMusicApp(it) } && ctxHas(i) { isNav(it) || p(it, "yandeks") } -> add(Cmd.MUSIC)
-                        ctxHas(i) { it.contains("radar") || p(it, "kontra", "contra") } -> add(Cmd.RADAR)
+                        ctxHas(i) { it.contains("radar") || it.contains("rada") || p(it, "kontra", "contra", "anti", "antal", "andh", "davr") } -> add(Cmd.RADAR)
                         ctxHas(i) { p(it, "menyu", "ilova") } -> add(Cmd.APPS)
                         open && ctxHas(i) { isMusicApp(it) } -> add(Cmd.MUSIC)
                         !open && (ctxHas(i) { isSong(it) } || ctx(i).isEmpty()) -> add(Cmd.PLAY)
@@ -256,8 +262,8 @@ object VoiceCommands {
                         }
                     }
                 }
-                p(x, "ulan", "ula", "ulag") -> when {
-                    ctxHas(i) { p(it, "vayfay", "vay", "wifi", "internet", "vifi") } -> add(Cmd.WIFI)
+                p(x, "ulan", "ula", "ulag", "olan", "olar") -> when {
+                    ctxHas(i) { p(it, "vayfay", "vay", "wifi", "internet", "vifi", "vazifa") } -> add(Cmd.WIFI)
                     ctxHas(i) { isBt(it) } -> add(Cmd.BLUETOOTH)
                     else -> fuzzy(ctx(i).joinToString(" ") + " ulan")?.let { add(it) } ?: run { fired = false }
                 }

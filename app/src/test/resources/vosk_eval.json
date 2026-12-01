@@ -1,0 +1,2174 @@
+[
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina",
+"exp": "WAKE",
+"alts": [
+"madina"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qo'shiqni o'tkaz",
+"exp": "NEXT",
+"alts": [
+"madina qoshiqni otgach",
+"madina qoshiqni otga"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, keyingi qo'shiq",
+"exp": "NEXT",
+"alts": [
+"madina keyingi qoshiq",
+"madina keyingi qoshi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, keyingi qo'shiqni qo'y",
+"exp": "NEXT",
+"alts": [
+"madina keyingi qoshiqni qoy",
+"madina keyingi qoshiqni qol"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qo'shiqni keyingisiga o'tkaz",
+"exp": "NEXT",
+"alts": [
+"madina qoshiqni keyin-gisiga otga",
+"madina qoshiqni keyingisiga otga"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, o'tkazib yubor",
+"exp": "NEXT",
+"alts": [
+"madina o'tkazib yubor"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, keyingisi",
+"exp": "NEXT",
+"alts": [
+"madina keyingisi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, oldingi qo'shiq",
+"exp": "PREV",
+"alts": [
+"madina oldingi qoshiq"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qo'shiqni qaytar",
+"exp": "PREV",
+"alts": [
+"madina qoshiqni qaytar"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, oldingi qo'shiqni qo'y",
+"exp": "PREV",
+"alts": [
+"madina oldingi qoshiqni qoy"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qo'shiqni to'xtat",
+"exp": "PAUSE",
+"alts": [
+"madina qoshiqni to'xtadi",
+"madina qoshiqni toxtatib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, musiqani to'xtat",
+"exp": "PAUSE",
+"alts": [
+"madina musiqani to'xtadi",
+"madina musiqani toxtatib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, pauza qil",
+"exp": "PAUSE",
+"alts": [
+"madina pauza qil"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qo'shiqni o'chir",
+"exp": "PAUSE",
+"alts": [
+"madina qoshiqni ochar"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, davom et",
+"exp": "PLAY",
+"alts": [
+"madina davom et",
+"madina davom etdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qo'shiqni qo'y",
+"exp": "PLAY",
+"alts": [
+"madina qoshiqni qoy",
+"madina qoshiqni qol"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, musiqani yoq",
+"exp": "PLAY",
+"alts": [
+"madina musiqani",
+"madina musiqani yoq"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, YouTubeni kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina yotib endi kattalashdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, YouTube ekranini kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina youtube ekranni kattalashdi",
+"madina youtube ekranni kattalashtirib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, videoni kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina videoni kattalashdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, YouTubeni kichraytir",
+"exp": "YT_SMALL",
+"alts": [
+"madina yotib endi kichraydi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, videoni kichraytir",
+"exp": "YT_SMALL",
+"alts": [
+"madina videoni kichraytirib",
+"madina videoni kichraydi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, Yandeks ekranni kattalashtir",
+"exp": "NAV_BIG",
+"alts": [
+"madina yandeks ekranni kattalashdi",
+"madina yandeks ekranni kattalashtirib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, navigatorni kattalashtir",
+"exp": "NAV_BIG",
+"alts": [
+"madina navigatorning kattalashdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, Yandeks ekranni kichraytir",
+"exp": "NAV_SMALL",
+"alts": [
+"madina yandeks ekranni kichraytirib",
+"madina yandeks ekranni kichraytish"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qo'shiq qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qoshiq qidir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, YouTubedan qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina youtubedan qidir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qidiruv",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qidiruv"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, xorazmcha qo'shiqlar qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina xorazmcha qoshiqlar qidir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, YouTubedan o'zbekcha qo'shiqlar qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina youtubedan ozbekcha qoshiqlar qidir",
+"madina youtubedan o'zbekcha qoshiqlar qidir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, qo'shiq top",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qoshiq top",
+"madina qoshiq"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, ovozni balandlat",
+"exp": "VOL_UP",
+"alts": [
+"madina ovozini balandlatib",
+"madina ovozini balandlatdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, ovozni ko'tar",
+"exp": "VOL_UP",
+"alts": [
+"madina ovozini kota",
+"madina ovozni kota"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, zvukni balandlat",
+"exp": "VOL_UP",
+"alts": [
+"madina rukni balandlatib",
+"madina rukni balandlat"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, ovozni pasaytir",
+"exp": "VOL_DOWN",
+"alts": [
+"madina ovozini pasaytirib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, ovozni o'chir",
+"exp": "MUTE",
+"alts": [
+"madina ovozini ochar",
+"madina ovozni ochar"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, ovozni ellik foiz qil",
+"exp": "VOL_SET",
+"alts": [
+"madina ovozini ellik foiz qil",
+"madina ovozni ellik foiz qil"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, ob-havoni ayt",
+"exp": "WEATHER",
+"alts": [
+"madina ob-havoni ayt"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, havo qanday",
+"exp": "WEATHER",
+"alts": [
+"madina havo qanday"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, tezlikni ayt",
+"exp": "SPEED_SAY",
+"alts": [
+"madina tezlikni ayt"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, soat necha",
+"exp": "TIME_SAY",
+"alts": [
+"madina soat nechi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, bugun qancha yurdik",
+"exp": "TRIP_SAY",
+"alts": [
+"madina bugun qancha yurdik",
+"madina bugun qancha yuridik"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, bugun nechanchi sana",
+"exp": "DATE_SAY",
+"alts": [
+"madina bugun nechanchi sana"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, Telegramni och",
+"exp": "TELEGRAM",
+"alts": [
+"madina telegramni och"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, Yandeks musiqani och",
+"exp": "MUSIC",
+"alts": [
+"madina yandeks musiqani och"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, antiradarni och",
+"exp": "RADAR",
+"alts": [
+"madina andhra davrni och",
+"madina ancha davrni och"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, uyga yo'l",
+"exp": "ROUTE_HOME",
+"alts": [
+"madina uyga yor"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, ishga yo'l",
+"exp": "ROUTE_WORK",
+"alts": [
+"madina ishga yo",
+"madina ichki yo"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, menyuni och",
+"exp": "APPS",
+"alts": [
+"madina menyuni och"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, batareyka foizini ko'rsat",
+"exp": "SHOW_BATTERY",
+"alts": [
+"madina batareya foizini korsatadi",
+"madina batareya foizini ko'rsat"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, soatni ko'rsat",
+"exp": "CLOCK",
+"alts": [
+"madina soatni korsatadi",
+"madina soatni ko'rsat"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, ekranni o'chir",
+"exp": "SCREEN_OFF",
+"alts": [
+"madina ekranni ochar"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, Bluetoothga ulan",
+"exp": "BLUETOOTH",
+"alts": [
+"madina bileti ochga ular",
+"madina buluti ochga ular"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, vayfayga ulan",
+"exp": "WIFI",
+"alts": [
+"madina vayfay ga ular",
+"madina vazifaga ular"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, yorqinlikni oshir",
+"exp": "BRIGHT_UP",
+"alts": [
+"madina yorqinligini oshir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, jim bo'l",
+"exp": "SLEEP",
+"alts": [
+"madina jimbo"
+]
+},
+{
+"voice": "Sardor",
+"v": "+0%",
+"said": "Madina, rahmat",
+"exp": "THANKS",
+"alts": [
+"madina rahmat",
+"madina raxmat"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina",
+"exp": "WAKE",
+"alts": [
+"madina"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni o'tkaz",
+"exp": "NEXT",
+"alts": [
+"madina qoshiqni otgach",
+"madina qoshiqni otga"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, keyingi qo'shiq",
+"exp": "NEXT",
+"alts": [
+"madina keyingi qoshiq",
+"madina keyingi qoshi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, keyingi qo'shiqni qo'y",
+"exp": "NEXT",
+"alts": [
+"madina keyingi qoshiqni qoy",
+"madina keyingi qoshiqni qol"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni keyingisiga o'tkaz",
+"exp": "NEXT",
+"alts": [
+"madina qoshiqni keyin-gisiga o'tkaz",
+"madina qoshiqni keyingisiga o'tkaz"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, o'tkazib yubor",
+"exp": "NEXT",
+"alts": [
+"madina o'tkazib yubor",
+"madina o'tkazib yuboring"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, keyingisi",
+"exp": "NEXT",
+"alts": [
+"madina keyingisi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, oldingi qo'shiq",
+"exp": "PREV",
+"alts": [
+"madina oldingi qoshiq"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni qaytar",
+"exp": "PREV",
+"alts": [
+"madina qoshiqni qaytar"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, oldingi qo'shiqni qo'y",
+"exp": "PREV",
+"alts": [
+"madina oldingi qoshiqni qoy",
+"madina oldingi qoshiqni qol"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni to'xtat",
+"exp": "PAUSE",
+"alts": [
+"madina qoshiqni toxtatib",
+"madina qoshiqni to'xtatib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, musiqani to'xtat",
+"exp": "PAUSE",
+"alts": [
+"madina musiqani to'xtadi",
+"madina musiqani to'xtatib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, pauza qil",
+"exp": "PAUSE",
+"alts": [
+"madina pauza",
+"madina"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni o'chir",
+"exp": "PAUSE",
+"alts": [
+"madina qoshiqni ochiq",
+"madina qoshiqni ochar"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, davom et",
+"exp": "PLAY",
+"alts": [
+"madina davom et",
+"madina davom etdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni qo'y",
+"exp": "PLAY",
+"alts": [
+"madina qoshiqni qoy",
+"madina qoshiqni qoying"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, musiqani yoq",
+"exp": "PLAY",
+"alts": [
+"madina musiqani",
+"madina musiqani yo'q"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, YouTubeni kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina yotib endi kattalashdi",
+"madina yotib seni kattalashdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, YouTube ekranini kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina youtube ekranni kattalashdi",
+"madina youtube ekranni kattalashtirib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, videoni kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina videoni kattalashdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, YouTubeni kichraytir",
+"exp": "YT_SMALL",
+"alts": [
+"madina yotib endi kichraydi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, videoni kichraytir",
+"exp": "YT_SMALL",
+"alts": [
+"madina videoni kichraytirib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, Yandeks ekranni kattalashtir",
+"exp": "NAV_BIG",
+"alts": [
+"madina yandeks ekranni kattalashdi",
+"madina yandeks ekranini kattalashdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, navigatorni kattalashtir",
+"exp": "NAV_BIG",
+"alts": [
+"madina navigatorning kattalashdi",
+"madina navigatorning kattalashtirib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, Yandeks ekranni kichraytir",
+"exp": "NAV_SMALL",
+"alts": [
+"madina yandeks ekranni kichraytirib",
+"madina yandeks ekranni kichraytish"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiq qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qoshiq qidir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, YouTubedan qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina youtubedan qidir",
+"madina youtubedan qidirib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qidiruv",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qidiruv"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, xorazmcha qo'shiqlar qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina xorazmcha qoshiqlar qidir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, YouTubedan o'zbekcha qo'shiqlar qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina youtubedan ozbekcha qoshiqlar qidir",
+"madina youtubedan o'zbekcha qoshiqlar qidir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiq top",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qoshiq top",
+"madina qoshiq toq"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, ovozni balandlat",
+"exp": "VOL_UP",
+"alts": [
+"madina ovozini balandlatib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, ovozni ko'tar",
+"exp": "VOL_UP",
+"alts": [
+"madina ovozni kota",
+"madina ovozini kota"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, zvukni balandlat",
+"exp": "VOL_UP",
+"alts": [
+"madina rukni balandlatib",
+"madina rukni balandlatdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, ovozni pasaytir",
+"exp": "VOL_DOWN",
+"alts": [
+"madina ovozini pasaytirib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, ovozni o'chir",
+"exp": "MUTE",
+"alts": [
+"madina ovozni ochar",
+"madina ovozini ochar"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, ovozni ellik foiz qil",
+"exp": "VOL_SET",
+"alts": [
+"madina ovozini ellik foiz qil",
+"madina ovozni ellik foiz qil"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, ob-havoni ayt",
+"exp": "WEATHER",
+"alts": [
+"madina ob-havoni ayt"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, havo qanday",
+"exp": "WEATHER",
+"alts": [
+"madina havo qanday"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, tezlikni ayt",
+"exp": "SPEED_SAY",
+"alts": [
+"madina tezlikni ayt"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, soat necha",
+"exp": "TIME_SAY",
+"alts": [
+"madina soat nechi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, bugun qancha yurdik",
+"exp": "TRIP_SAY",
+"alts": [
+"madina bugun qancha yurdik",
+"madina bugun qancha yuridik"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, bugun nechanchi sana",
+"exp": "DATE_SAY",
+"alts": [
+"madina bugun nechanchi sana"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, Telegramni och",
+"exp": "TELEGRAM",
+"alts": [
+"madina telegramni och"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, Yandeks musiqani och",
+"exp": "MUSIC",
+"alts": [
+"madina yandeks musiqani och",
+"madina yandeks musiqani ochib"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, antiradarni och",
+"exp": "RADAR",
+"alts": [
+"madina qand radani och",
+"madina and radani och"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, uyga yo'l",
+"exp": "ROUTE_HOME",
+"alts": [
+"madina uyga yor"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, ishga yo'l",
+"exp": "ROUTE_WORK",
+"alts": [
+"madina ishga",
+"madina ishga yo"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, menyuni och",
+"exp": "APPS",
+"alts": [
+"madina menyuni och"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, batareyka foizini ko'rsat",
+"exp": "SHOW_BATTERY",
+"alts": [
+"madina batareya foizni ko'rsatdi"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, soatni ko'rsat",
+"exp": "CLOCK",
+"alts": [
+"madina soatni ko'rsatib",
+"madina soatni ko'rsat"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, ekranni o'chir",
+"exp": "SCREEN_OFF",
+"alts": [
+"madina ekranni ochar",
+"madina ekranni ochiq"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, Bluetoothga ulan",
+"exp": "BLUETOOTH",
+"alts": [
+"madina buluti ochga ular",
+"madina bileti ochga ular"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, vayfayga ulan",
+"exp": "WIFI",
+"alts": [
+"madina vazifaga ular"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, yorqinlikni oshir",
+"exp": "BRIGHT_UP",
+"alts": [
+"madina yorqinligini oshir"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, jim bo'l",
+"exp": "SLEEP",
+"alts": [
+"madina jimbo"
+]
+},
+{
+"voice": "Sardor",
+"v": "+12% shovqin",
+"said": "Madina, rahmat",
+"exp": "THANKS",
+"alts": [
+"madina rahmat",
+"madina raxmat"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina",
+"exp": "WAKE",
+"alts": [
+"madina"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qo'shiqni o'tkaz",
+"exp": "NEXT",
+"alts": [
+"madina qoshiqni o'tkaz"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, keyingi qo'shiq",
+"exp": "NEXT",
+"alts": [
+"madina keyingi qoshiq"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, keyingi qo'shiqni qo'y",
+"exp": "NEXT",
+"alts": [
+"madina keyingi qoshiqni qoy"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qo'shiqni keyingisiga o'tkaz",
+"exp": "NEXT",
+"alts": [
+"madina qoshiqni keyin-gisiga o'tkaz",
+"madina qoshiqni keyingisiga o'tkaz"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, o'tkazib yubor",
+"exp": "NEXT",
+"alts": [
+"madina o'tkazib yubor"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, keyingisi",
+"exp": "NEXT",
+"alts": [
+"madina keyingisi"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, oldingi qo'shiq",
+"exp": "PREV",
+"alts": [
+"madina oldingi qoshiq"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qo'shiqni qaytar",
+"exp": "PREV",
+"alts": [
+"madina qoshiqni qaytar"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, oldingi qo'shiqni qo'y",
+"exp": "PREV",
+"alts": [
+"madina oldingi qoshiqni qoy"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qo'shiqni to'xtat",
+"exp": "PAUSE",
+"alts": [
+"madina qoshiqni to'xtat",
+"madina qoshiqni toxtatib"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, musiqani to'xtat",
+"exp": "PAUSE",
+"alts": [
+"madina musiqani toxtatib",
+"madina musiqani to'xtat"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, pauza qil",
+"exp": "PAUSE",
+"alts": [
+"madina pauza qil"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qo'shiqni o'chir",
+"exp": "PAUSE",
+"alts": [
+"madina qoshiqni ochar",
+"madina qoshiqni o'chir"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, davom et",
+"exp": "PLAY",
+"alts": [
+"madina davom et",
+"madina davom etdi"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qo'shiqni qo'y",
+"exp": "PLAY",
+"alts": [
+"madina qoshiqni qoy"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, musiqani yoq",
+"exp": "PLAY",
+"alts": [
+"madina musiqani yoq",
+"madina musiqani yo'q"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, YouTubeni kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina youtube ni kattalashdi",
+"madina youtube ni kattalashtirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, YouTube ekranini kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina youtube ekranni kattalashdi",
+"madina youtube ekranni kattalashtira"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, videoni kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina videoni kattalashdi"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, YouTubeni kichraytir",
+"exp": "YT_SMALL",
+"alts": [
+"madina youtube ni kichraytirib",
+"madina youtube kichraytirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, videoni kichraytir",
+"exp": "YT_SMALL",
+"alts": [
+"madina videoni kichraytirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, Yandeks ekranni kattalashtir",
+"exp": "NAV_BIG",
+"alts": [
+"madina yandeks ekranni kattalashtirib",
+"madina yandeks ekranni kattalashtira"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, navigatorni kattalashtir",
+"exp": "NAV_BIG",
+"alts": [
+"madina navigatorning kattalashdi"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, Yandeks ekranni kichraytir",
+"exp": "NAV_SMALL",
+"alts": [
+"madina yandeks ekranni kichraytirib",
+"madina yandeks ekranni kichraytiradi"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qo'shiq qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qoshiq qidir"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, YouTubedan qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina youtubedan qidir"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qidiruv",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qidiruv"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, xorazmcha qo'shiqlar qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina xorazmcha qoshiqlar kidar",
+"madina xorazmcha qoshiqlar qidir"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, YouTubedan o'zbekcha qo'shiqlar qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina youtubedan ozbekcha qoshiqlar qidir",
+"madina youtubedan o'zbekcha qoshiqlar qidir"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, qo'shiq top",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qoshiq top"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, ovozni balandlat",
+"exp": "VOL_UP",
+"alts": [
+"madina ovozini balandlatdi",
+"madina ovozini balandlatib"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, ovozni ko'tar",
+"exp": "VOL_UP",
+"alts": [
+"madina ovozini ko'tarib",
+"madina ovozini katar"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, zvukni balandlat",
+"exp": "VOL_UP",
+"alts": [
+"madina rukni balandlatdi",
+"madina yukni balandlatdi"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, ovozni pasaytir",
+"exp": "VOL_DOWN",
+"alts": [
+"madina ovozini pasaytirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, ovozni o'chir",
+"exp": "MUTE",
+"alts": [
+"madina ovozini ochar",
+"madina ovozni ochar"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, ovozni ellik foiz qil",
+"exp": "VOL_SET",
+"alts": [
+"madina ovozini ellik foiz qil",
+"madina ovozini ellik foiz qildi"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, ob-havoni ayt",
+"exp": "WEATHER",
+"alts": [
+"madina ob-havoni ayt"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, havo qanday",
+"exp": "WEATHER",
+"alts": [
+"madina havo qanday"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, tezlikni ayt",
+"exp": "SPEED_SAY",
+"alts": [
+"madina tezlikni ayt"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, soat necha",
+"exp": "TIME_SAY",
+"alts": [
+"madina soat nechi"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, bugun qancha yurdik",
+"exp": "TRIP_SAY",
+"alts": [
+"madina bugun qancha yurdik",
+"madina bugun qancha yuridik"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, bugun nechanchi sana",
+"exp": "DATE_SAY",
+"alts": [
+"madina bugun nechanchi sana"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, Telegramni och",
+"exp": "TELEGRAM",
+"alts": [
+"madina telegramni och"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, Yandeks musiqani och",
+"exp": "MUSIC",
+"alts": [
+"madina yandeks musiqani och",
+"madina yandeks musikali och"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, antiradarni och",
+"exp": "RADAR",
+"alts": [
+"madina antil odamni och",
+"madina antaliyada r ni och"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, uyga yo'l",
+"exp": "ROUTE_HOME",
+"alts": [
+"madina uyga yo"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, ishga yo'l",
+"exp": "ROUTE_WORK",
+"alts": [
+"madina ishga yo",
+"madina ichki yo"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, menyuni och",
+"exp": "APPS",
+"alts": [
+"madina menyuni och"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, batareyka foizini ko'rsat",
+"exp": "SHOW_BATTERY",
+"alts": [
+"madina batareya foizini ko'rsat"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, soatni ko'rsat",
+"exp": "CLOCK",
+"alts": [
+"madina soatni ko'rsat"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, ekranni o'chir",
+"exp": "SCREEN_OFF",
+"alts": [
+"madina ekranni ochar"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, Bluetoothga ulan",
+"exp": "BLUETOOTH",
+"alts": [
+"madina tortishga o'lan",
+"madina tortishga ular"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, vayfayga ulan",
+"exp": "WIFI",
+"alts": [
+"madina vayfay ga ular",
+"madina vayfay ga o'lar"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, yorqinlikni oshir",
+"exp": "BRIGHT_UP",
+"alts": [
+"madina yorqinligini oshir"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, jim bo'l",
+"exp": "SLEEP",
+"alts": [
+"madina jimbo"
+]
+},
+{
+"voice": "Madina",
+"v": "+0%",
+"said": "Madina, rahmat",
+"exp": "THANKS",
+"alts": [
+"madina rahmat",
+"madina raxmat"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina",
+"exp": "WAKE",
+"alts": [
+"madina"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni o'tkaz",
+"exp": "NEXT",
+"alts": [
+"madina qoshiqni o'tkaz",
+"madina qo'shiqni o'tkaz"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, keyingi qo'shiq",
+"exp": "NEXT",
+"alts": [
+"madina keyingi qoshiq"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, keyingi qo'shiqni qo'y",
+"exp": "NEXT",
+"alts": [
+"madina keyingi qoshiqni qoy",
+"madina keyingi qoshiqni qo'y"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni keyingisiga o'tkaz",
+"exp": "NEXT",
+"alts": [
+"madina qoshiqni keyin-gisiga o'tkaz",
+"madina qoshiqni keyingisiga o'tkaz"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, o'tkazib yubor",
+"exp": "NEXT",
+"alts": [
+"madina o'tkazib yubor"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, keyingisi",
+"exp": "NEXT",
+"alts": [
+"madina keyingisi"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, oldingi qo'shiq",
+"exp": "PREV",
+"alts": [
+"madina oldingi qoshiq"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni qaytar",
+"exp": "PREV",
+"alts": [
+"madina qoshiqni qaytar"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, oldingi qo'shiqni qo'y",
+"exp": "PREV",
+"alts": [
+"madina oldingi qoshiqni qoy",
+"madina oldingi qoshiqni qo'y"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni to'xtat",
+"exp": "PAUSE",
+"alts": [
+"madina qoshiqni to'xtat",
+"madina qoshiqni to'xtadi"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, musiqani to'xtat",
+"exp": "PAUSE",
+"alts": [
+"madina musiqani to'xtat",
+"madina musikali to'xtat"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, pauza qil",
+"exp": "PAUSE",
+"alts": [
+"madina pauza qil",
+"madina payza qil"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni o'chir",
+"exp": "PAUSE",
+"alts": [
+"madina qoshiqni ochar",
+"madina qoshiqni o'chir"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, davom et",
+"exp": "PLAY",
+"alts": [
+"madina davom et",
+"madina davom etdi"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiqni qo'y",
+"exp": "PLAY",
+"alts": [
+"madina qoshiqni qoy",
+"madina qoshiqni qo'y"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, musiqani yoq",
+"exp": "PLAY",
+"alts": [
+"madina musiqani yoq",
+"madina musiqani yo'q"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, YouTubeni kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina youtube ni kattalashdi",
+"madina youtube ni kattalashtirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, YouTube ekranini kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina youtube ekranni kattalashdi",
+"madina youtube ekranni kattalashtirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, videoni kattalashtir",
+"exp": "YT_BIG",
+"alts": [
+"madina videoni kattalashdi",
+"madina videoni kattalashtirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, YouTubeni kichraytir",
+"exp": "YT_SMALL",
+"alts": [
+"madina youtube ni kichraytirib",
+"madina youtube ni kichraydi"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, videoni kichraytir",
+"exp": "YT_SMALL",
+"alts": [
+"madina videoni kichraytirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, Yandeks ekranni kattalashtir",
+"exp": "NAV_BIG",
+"alts": [
+"madina yandeks ekranni kattalashdi",
+"madina yandeks ekranni kattalashtirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, navigatorni kattalashtir",
+"exp": "NAV_BIG",
+"alts": [
+"madina navigatorning kattalashtirib",
+"madina navigatorning kattalashtira"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, Yandeks ekranni kichraytir",
+"exp": "NAV_SMALL",
+"alts": [
+"madina yandeks ekranni kichraytirib",
+"madina yandeks ekranni kichraytish"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiq qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qoshiq qidir"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, YouTubedan qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina youtubedan qidir",
+"madina youtubedan qadar"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qidiruv",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qidiruv"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, xorazmcha qo'shiqlar qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina xorazmcha qoshiqlar qidir"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, YouTubedan o'zbekcha qo'shiqlar qidir",
+"exp": "YT_SEARCH",
+"alts": [
+"madina youtubedan ozbekcha qoshiqlar qidir",
+"madina youtubedan ozbekcha qo'shiqlar qidir"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, qo'shiq top",
+"exp": "YT_SEARCH",
+"alts": [
+"madina qoshiq top"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, ovozni balandlat",
+"exp": "VOL_UP",
+"alts": [
+"madina ovozini balandlatdi",
+"madina ovozini balandlatib"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, ovozni ko'tar",
+"exp": "VOL_UP",
+"alts": [
+"madina ovozini ko'tarib"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, zvukni balandlat",
+"exp": "VOL_UP",
+"alts": [
+"madina azimutni balandlat",
+"madina azimutni balandlatdi"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, ovozni pasaytir",
+"exp": "VOL_DOWN",
+"alts": [
+"madina ovozini pasaytirib"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, ovozni o'chir",
+"exp": "MUTE",
+"alts": [
+"madina ovozini ochar",
+"madina ovozini o'chir"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, ovozni ellik foiz qil",
+"exp": "VOL_SET",
+"alts": [
+"madina ovozini ellik foiz qil",
+"madina ovozni ellik foiz qil"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, ob-havoni ayt",
+"exp": "WEATHER",
+"alts": [
+"madina ob-havoni ayt"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, havo qanday",
+"exp": "WEATHER",
+"alts": [
+"madina havo qanday"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, tezlikni ayt",
+"exp": "SPEED_SAY",
+"alts": [
+"madina tezlikni ayt"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, soat necha",
+"exp": "TIME_SAY",
+"alts": [
+"madina soat nechi"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, bugun qancha yurdik",
+"exp": "TRIP_SAY",
+"alts": [
+"madina bugun qancha yurdik",
+"madina bugun qancha yuridik"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, bugun nechanchi sana",
+"exp": "DATE_SAY",
+"alts": [
+"madina bugun nechanchi sana"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, Telegramni och",
+"exp": "TELEGRAM",
+"alts": [
+"madina telegramni och"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, Yandeks musiqani och",
+"exp": "MUSIC",
+"alts": [
+"madina yandeks musiqani och"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, antiradarni och",
+"exp": "RADAR",
+"alts": [
+"madina and radarning och"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, uyga yo'l",
+"exp": "ROUTE_HOME",
+"alts": [
+"madina uyga yor",
+"madina uyga yo"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, ishga yo'l",
+"exp": "ROUTE_WORK",
+"alts": [
+"madina ishga yo",
+"madina ichki yo"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, menyuni och",
+"exp": "APPS",
+"alts": [
+"madina men uni och",
+"madina menyuni och"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, batareyka foizini ko'rsat",
+"exp": "SHOW_BATTERY",
+"alts": [
+"madina batareya foizini ko'rsat",
+"madina batareya foizini korsatadi"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, soatni ko'rsat",
+"exp": "CLOCK",
+"alts": [
+"madina soatni ko'rsat"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, ekranni o'chir",
+"exp": "SCREEN_OFF",
+"alts": [
+"madina ekranni ochar"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, Bluetoothga ulan",
+"exp": "BLUETOOTH",
+"alts": [
+"madina bilet ortiga ular",
+"madina bulut ortiga ular"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, vayfayga ulan",
+"exp": "WIFI",
+"alts": [
+"madina vayfay ga ular",
+"madina vazifaga ular"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, yorqinlikni oshir",
+"exp": "BRIGHT_UP",
+"alts": [
+"madina yorqinligini oshir",
+"madina yorqinligini oshur"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, jim bo'l",
+"exp": "SLEEP",
+"alts": [
+"madina jimbo",
+"madina jumbo"
+]
+},
+{
+"voice": "Madina",
+"v": "+12% shovqin",
+"said": "Madina, rahmat",
+"exp": "THANKS",
+"alts": [
+"madina rahmat",
+"madina raxmat"
+]
+}
+]

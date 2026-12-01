@@ -203,6 +203,129 @@ class VoiceService : Service() {
         }, "madina-mic").apply { start() }
     }
 
+    // =================== Internet bo'lsa — Google nutq tanish (aniqroq) ===================
+
+    private var online: android.speech.SpeechRecognizer? = null
+    private var onlineMode = 0 // 1 — buyruq, 2 — qidiruv so'zi
+
+    /** Internet bor va planshetda Google nutq xizmati bo'lsa — buyruqni u tinglaydi (oflayn model faqat "Madina" ni kutadi). */
+    private fun canOnline(): Boolean = try {
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) false
+        else {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            if (Build.VERSION.SDK_INT >= 23) {
+                val c = cm.getNetworkCapabilities(cm.activeNetwork)
+                c?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            } else @Suppress("DEPRECATION") (cm.activeNetworkInfo?.isConnected == true)
+        }
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun stopMic() {
+        listening = false
+        try { audioThread?.join(800) } catch (e: Exception) { }
+        audioThread = null
+    }
+
+    private fun startMic() {
+        val m = model ?: return
+        if (!listening && running) listen(m)
+    }
+
+    private fun startOnline(search: Boolean) {
+        if (online != null || !running) return
+        onlineMode = if (search) 2 else 1
+        stopMic()
+        val sr = try { android.speech.SpeechRecognizer.createSpeechRecognizer(this) } catch (e: Exception) { null }
+        if (sr == null) {
+            onlineMode = 0
+            startMic()
+            return
+        }
+        online = sr
+        showOverlay(14_000)
+        heardText?.text = if (search) "Nimani qidiray?" else "Eshityapman…"
+        sr.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {
+                wave?.setLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+            }
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(error: Int) = finishOnline(null, error)
+            override fun onResults(results: android.os.Bundle?) =
+                finishOnline(results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION), 0)
+            override fun onPartialResults(partialResults: android.os.Bundle?) {
+                partialResults?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { showHeard(it) }
+            }
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+        })
+        val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "uz-UZ")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        try {
+            sr.startListening(i)
+            Diag.log("Madina: internet orqali tinglayapti (${if (search) "qidiruv" else "buyruq"})")
+        } catch (e: Exception) {
+            finishOnline(null, -1)
+        }
+    }
+
+    private fun finishOnline(list: List<String>?, err: Int) {
+        try { online?.destroy() } catch (e: Exception) { }
+        online = null
+        val mode = onlineMode
+        onlineMode = 0
+        startMic()
+        val texts = list.orEmpty().filter { it.isNotBlank() }
+        if (texts.isEmpty()) {
+            val noSpeech = err == android.speech.SpeechRecognizer.ERROR_NO_MATCH || err == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            if (!noSpeech) {
+                // Internet/xizmat xatosi — oflayn modelga qaytamiz, u davom ettiradi
+                Diag.log("Madina: internet orqali tanish ishlamadi (xato $err) — oflayn")
+                if (mode == 2) awaitSearchUntil = System.currentTimeMillis() + 9000 else awakeUntil = System.currentTimeMillis() + 8000
+                showOverlay(9000)
+                return
+            }
+            notUnderstood(mode == 2)
+            return
+        }
+        Diag.log("Madina (internet) eshitdi: ${texts.take(3)}")
+        if (mode == 2) {
+            awaitSearchUntil = 0
+            run(listOf(VoiceCommands.Action(VoiceCommands.Cmd.YT_SEARCH, VoiceCommands.norm(texts[0]))))
+            return
+        }
+        val acts = texts.asSequence().map { VoiceCommands.parse(VoiceCommands.wake(it) ?: it) }.firstOrNull { it.isNotEmpty() }
+        if (acts != null) run(acts) else notUnderstood(false)
+    }
+
+    /** Tushunmadi: ikki marta "Iltimos, takrorlang", keyin "Tushunmadim". */
+    private fun notUnderstood(search: Boolean) {
+        if (retries < 2) {
+            retries++
+            heardText?.text = "Iltimos, takrorlang"
+            showOverlay(10_000)
+            say(listOf("Iltimos, takrorlang."), ding = false)
+            if (canOnline()) main.postDelayed({ startOnline(search) }, 1500)
+            else if (search) awaitSearchUntil = System.currentTimeMillis() + 9000
+            else awakeUntil = System.currentTimeMillis() + 9000
+        } else {
+            awakeUntil = 0
+            awaitSearchUntil = 0
+            retries = 0
+            say(listOf("Tushunmadim."), ding = false)
+            duck(false)
+            hideOverlay()
+        }
+    }
+
     // =================== "Eshityapman" animatsiyasi (shaffof oyna) ===================
 
     private var overlay: android.widget.FrameLayout? = null
@@ -218,19 +341,34 @@ class VoiceService : Service() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
         val accent = try { LauncherTheme.palette(this).accent } catch (e: Exception) { 0xFF35D0BA.toInt() }
         val root = android.widget.FrameLayout(this)
-        root.setBackgroundColor(0x99000000.toInt())
+        // Markazga qarab ochiladigan yumshoq qorong'i parda — orqadagi ekran xira ko'rinib turadi
+        root.background = android.graphics.drawable.GradientDrawable().apply {
+            gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
+            gradientRadius = resources.displayMetrics.widthPixels * 0.75f
+            colors = intArrayOf(0x88000814.toInt(), 0xDD000000.toInt())
+        }
         val wv = VoiceWaveView(this, accent)
         root.addView(wv, android.widget.FrameLayout.LayoutParams(-1, -1))
         val d = resources.displayMetrics.density
         val tv = android.widget.TextView(this).apply {
             text = "Eshityapman…"
             setTextColor(0xFFFFFFFF.toInt())
-            textSize = 22f
+            textSize = 20f
             gravity = android.view.Gravity.CENTER
-            setShadowLayer(8 * d, 0f, 0f, 0xFF000000.toInt())
-            setPadding((24 * d).toInt(), 0, (24 * d).toInt(), (48 * d).toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+            setPadding((26 * d).toInt(), (12 * d).toInt(), (26 * d).toInt(), (12 * d).toInt())
+            maxLines = 2
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 28 * d
+                setColor(0x33FFFFFF)
+                setStroke((1 * d).toInt(), 0x44FFFFFF)
+            }
         }
-        root.addView(tv, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
+        root.addView(tv, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = (56 * d).toInt()
+            leftMargin = (24 * d).toInt()
+            rightMargin = (24 * d).toInt()
+        })
         val type = if (Build.VERSION.SDK_INT >= 26) android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE
         val lp = android.view.WindowManager.LayoutParams(
@@ -333,26 +471,16 @@ class VoiceService : Service() {
                     showOverlay(8500)
                     duck(true)
                     say(listOf(REPLIES[replyIdx++ % REPLIES.size]), ding = false)
-                    main.postDelayed({ if (System.currentTimeMillis() >= awakeUntil) duck(false) }, 8200)
+                    if (canOnline()) main.postDelayed({ if (awakeUntil > 0) startOnline(false) }, 1100)
+                    main.postDelayed({ if (System.currentTimeMillis() >= awakeUntil && online == null) duck(false) }, 8200)
                 }
             }
             now < awakeUntil -> {
                 val acts = VoiceCommands.parse(text)
                 Diag.log("Madina eshitdi: \"$text\" → ${if (acts.isEmpty()) "tushunmadi" else acts.joinToString { it.cmd.label }}")
-                if (acts.isNotEmpty()) run(acts)
-                else if (retries < 2) {
-                    // Tushunmadi — takrorlashni so'raydi va yana tinglaydi
-                    retries++
-                    awakeUntil = System.currentTimeMillis() + 9000
-                    heardText?.text = "Iltimos, takrorlang"
-                    showOverlay(9500)
-                    say(listOf("Iltimos, takrorlang."), ding = false)
-                } else {
+                if (acts.isNotEmpty()) run(acts) else {
                     awakeUntil = 0
-                    retries = 0
-                    say(listOf("Tushunmadim."), ding = false)
-                    duck(false)
-                    hideOverlay()
+                    notUnderstood(false)
                 }
             }
         }
@@ -374,6 +502,7 @@ class VoiceService : Service() {
             heardText?.text = "Nimani qidiray?"
             duck(true)
             say(listOf("Nimani qidiray?"), ding = false)
+            if (canOnline()) main.postDelayed({ startOnline(true) }, 1300)
             main.postDelayed({ duck(false) }, 10_000)
             return
         }
@@ -426,6 +555,8 @@ class VoiceService : Service() {
         running = false
         duck(false)
         listening = false
+        try { online?.destroy() } catch (e: Exception) { }
+        online = null
         hideOverlay()
         @Suppress("DEPRECATION")
         stopForeground(true)
