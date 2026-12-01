@@ -150,11 +150,11 @@ object VoiceCommands {
             when {
                 p(x, "jim") -> add(Cmd.SLEEP)
                 x == "yana" && w.size <= 3 && out.isEmpty() -> add(Cmd.REPEAT)
-                p(x, "almashtir", "yoqmadi", "yoqmayapti") && !ctxHas(i) { isBright(it) } -> add(Cmd.NEXT)
+                p(x, "almash", "yoqmadi", "yoqmayapti") && !sentence.any { p(it, "moy") } && !ctxHas(i) { isBright(it) } -> add(Cmd.NEXT)
                 (x == "ot" || x == "oting") && (ctxHas(i) { isSong(it) || p(it, "keyingi") }) -> add(Cmd.NEXT)
-                p(x, "kopayt") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_UP else Cmd.VOL_UP)
+                p(x, "kopay") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_UP else Cmd.VOL_UP)
                 p(x, "pastroq", "sekinroq", "pastlat") -> add(if (ctxHas(i) { isBright(it) }) Cmd.BRIGHT_DOWN else Cmd.VOL_DOWN)
-                p(x, "blokla", "bloka", "qulfla", "blok", "zablok") -> add(Cmd.SCREEN_OFF)
+                p(x, "blokla", "bloka", "qulfla", "blok", "zablok", "bulok") -> add(Cmd.SCREEN_OFF)
                 p(x, "rahmat", "raxmat", "tashakkur") -> add(Cmd.THANKS)
                 p(x, "saqla") -> when {
                     ctxHas(i) { it == "uy" || p(it, "uyni", "uyim", "uyning") } -> add(Cmd.SAVE_HOME)
@@ -191,7 +191,7 @@ object VoiceCommands {
                 }
                 p(x, "oldinga") && !sentence.any { p(it, "soniya", "sekund") } && sentence.any { isSong(it) || isYt(it) } -> add(Cmd.SEEK_FWD, "10")
                 // YouTube'dan qidirish: "YouTube'dan xorazmcha qo'shiqlar qidir" yoki "YouTube'dan qidir" (keyin aytiladi)
-                p(x, "qidir", "izla", "kidir", "kidar", "qidar", "qedir", "qidiruv") || (p(x, "top") && !p(x, "topshir")) -> {
+                p(x, "qidir", "izla", "kidir", "kidar", "qidar", "qedir", "qidiruv") || x == "top" || x == "toping" || x == "topgin" -> {
                     val q = (ctx(i) + w.drop(i + 1)).filterNot {
                         isYt(it) || it == "dan" || p(it, "qidir", "izla", "kidir", "kidar", "top", "madin", "menga", "iltimos", "ber")
                     }
@@ -229,7 +229,7 @@ object VoiceCommands {
                 p(x, "davom") -> add(Cmd.PLAY)
                 p(x, "keyingi", "otkaz", "otkiz", "utkaz", "kiyingi", "otgach", "otkazib", "utqaz", "otqaz") || f(x, "keyingi") ||
                         ((x == "otga" || x == "otka") && ctxHas(i) { isSong(it) }) -> add(Cmd.NEXT)
-                p(x, "oldingi", "avvalgi") -> add(Cmd.PREV)
+                p(x, "oldingi", "avvalgi") -> if (sentence.any { p(it, "soniya", "sekund") }) fired = false else add(Cmd.PREV)
                 p(x, "qaytar", "orqaga") -> {
                     val last = out.lastOrNull()?.cmd
                     when {
@@ -241,7 +241,7 @@ object VoiceCommands {
                     }
                 }
                 // "qo'shiqni qo'y" — davom; "keyingi qo'shiqni qo'y" — faqat keyingisi (qo'shimcha "davom" emas)
-                (x == "qoy" || p(x, "qoyib", "qoying", "qoygin")) -> {
+                (x == "qoy" || p(x, "qoyib", "qoying", "qoygin") || ((x == "oy" || x == "qol") && (ctxHas(i) { isSong(it) || p(it, "boshidan", "qaytadan") }))) -> {
                     val last = out.lastOrNull()?.cmd
                     val extra = ctx(i).filterNot { isSong(it) || p(it, "boshqa", "bitta", "biror", "menga", "iltimos", "shu", "yana") || isYt(it) }
                     when {
