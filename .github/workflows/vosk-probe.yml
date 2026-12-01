@@ -1,4 +1,4 @@
-name: Ovoz modeli tekshiruvi
+name: Madina sinovi
 
 on:
   workflow_dispatch:
@@ -8,17 +8,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Model va sinov
+      - name: Sinov
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install --break-system-packages -q vosk edge-tts
           curl -fL --retry 5 -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-uz-0.22.zip
           unzip -q m.zip
-          python3 - <<'PY' 2>&1 | grep -i "missing\|ignoring\|vocabul" | sort -u | head -80
-          import json
-          from vosk import Model, KaldiRecognizer, SetLogLevel
-          SetLogLevel(0)
-          m = Model("vosk-model-small-uz-0.22")
-          KaldiRecognizer(m, 16000, json.dumps(json.load(open("tools/grammar.json"))))
-          PY
-          python3 tools/vosk_test.py
+          python3 tools/vosk_eval.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vosk-eval
+          path: vosk_eval.json
