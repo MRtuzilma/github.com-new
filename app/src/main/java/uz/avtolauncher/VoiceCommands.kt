@@ -289,6 +289,12 @@ object VoiceCommands {
         return out
     }
 
+    /** Bir nechta taxmindan eng yaxshisini tanlash: aniq buyruqli taxmin "ilovani nomi bilan ochish" dan ustun. */
+    fun best(texts: List<String>): List<Action> {
+        val parsed = texts.map { parse(it) }.filter { it.isNotEmpty() }
+        return parsed.firstOrNull { acts -> acts.none { it.cmd == Cmd.OPEN_APP } } ?: parsed.firstOrNull() ?: emptyList()
+    }
+
     /** Eski chaqiruvlar uchun: birinchi buyruq. */
     fun match(text: String): Cmd? = parse(text).firstOrNull()?.cmd
 

@@ -302,8 +302,8 @@ class VoiceService : Service() {
             run(listOf(VoiceCommands.Action(VoiceCommands.Cmd.YT_SEARCH, VoiceCommands.norm(texts[0]))))
             return
         }
-        val acts = texts.asSequence().map { VoiceCommands.parse(VoiceCommands.wake(it) ?: it) }.firstOrNull { it.isNotEmpty() }
-        if (acts != null) run(acts) else notUnderstood(false)
+        val acts = VoiceCommands.best(texts.map { VoiceCommands.wake(it) ?: it })
+        if (acts.isNotEmpty()) run(acts) else notUnderstood(false)
     }
 
     /** Tushunmadi: ikki marta "Iltimos, takrorlang", keyin "Tushunmadim". */
@@ -444,7 +444,8 @@ class VoiceService : Service() {
         val all = texts(json)
         if (all.isEmpty()) return
         // Qaysi taxminda buyruq yoki chaqiriq bo'lsa — o'shani olamiz
-        val text = all.firstOrNull { t -> VoiceCommands.wake(t)?.let { VoiceCommands.parse(it).isNotEmpty() } == true }
+        val strong = all.firstOrNull { t -> VoiceCommands.wake(t)?.let { w -> VoiceCommands.parse(w).let { a -> a.isNotEmpty() && a.none { it.cmd == VoiceCommands.Cmd.OPEN_APP } } } == true }
+        val text = strong ?: all.firstOrNull { t -> VoiceCommands.wake(t)?.let { VoiceCommands.parse(it).isNotEmpty() } == true }
             ?: (if (System.currentTimeMillis() < awakeUntil) all.firstOrNull { VoiceCommands.parse(it).isNotEmpty() } else null)
             ?: all.firstOrNull { VoiceCommands.wake(it) != null }
             ?: all[0]

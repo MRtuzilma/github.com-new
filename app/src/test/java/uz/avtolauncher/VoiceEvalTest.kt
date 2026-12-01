@@ -18,7 +18,8 @@ class VoiceEvalTest {
             val altsJ = o.getJSONArray("alts")
             val alts = (0 until altsJ.length()).map { altsJ.getString(it) }
             // VoiceService bilan bir xil tanlash: buyruqli taxmin → chaqiriqli taxmin
-            val withCmd = alts.firstOrNull { t -> VoiceCommands.wake(t)?.let { VoiceCommands.parse(it).isNotEmpty() } == true }
+            val strong = alts.firstOrNull { t -> VoiceCommands.wake(t)?.let { w -> VoiceCommands.parse(w).let { a -> a.isNotEmpty() && a.none { it.cmd == VoiceCommands.Cmd.OPEN_APP } } } == true }
+            val withCmd = strong ?: alts.firstOrNull { t -> VoiceCommands.wake(t)?.let { VoiceCommands.parse(it).isNotEmpty() } == true }
             val withWake = withCmd ?: alts.firstOrNull { VoiceCommands.wake(it) != null }
             if (withWake != null) wakeOk++
             val got = withCmd?.let { VoiceCommands.parse(VoiceCommands.wake(it)!!).map { a -> a.cmd.name } } ?: emptyList()
