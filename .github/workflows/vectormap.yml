@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - name: Yuklab olish
         run: |
           for u in https://download.geofabrik.de/asia/uzbekistan-latest.osm.pbf \
@@ -32,7 +32,8 @@ jobs:
           ls -la
       - name: Xarita yaratish
         run: |
-          java -Xmx5g -jar planetiler.jar generate-custom --schema=tools/uzmap.yml --area=uzbekistan --output=uz.pmtiles --force --download=false 2>&1 | tail -60
+          set -o pipefail
+          java -Xmx5g -jar planetiler.jar generate-custom --schema=tools/uzmap.yml --area=uzbekistan --output=uz.pmtiles --force --download=false 2>&1 | tail -80
           ls -la uz.pmtiles
       - name: Relizga joylash
         env:
