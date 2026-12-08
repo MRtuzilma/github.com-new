@@ -1267,6 +1267,7 @@ class DashActivity : Activity() {
     private fun applySpeedLimit() {
         gauge.limit = speedLimit()
         gaugeBig.limit = speedLimit()
+        lmap?.setLimit(speedLimit())
         showZoneHint()
     }
 

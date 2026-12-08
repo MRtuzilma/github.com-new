@@ -23,7 +23,11 @@ jobs:
           java-version: "21"
       - name: Yuklab olish
         run: |
-          curl -fL --retry 5 -o uzbekistan.osm.pbf https://download.geofabrik.de/asia/uzbekistan-latest.osm.pbf
+          for u in https://download.geofabrik.de/asia/uzbekistan-latest.osm.pbf \
+                   https://download.openstreetmap.fr/extracts/asia/uzbekistan-latest.osm.pbf; do
+            curl -fL --retry 5 --retry-all-errors --retry-delay 20 -o uzbekistan.osm.pbf "$u" && break
+          done
+          test -s uzbekistan.osm.pbf
           curl -fL --retry 5 -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
           ls -la
       - name: Xarita yaratish

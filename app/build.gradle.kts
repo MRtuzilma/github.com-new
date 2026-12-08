@@ -23,6 +23,7 @@ android {
     // ilovaga qo'shilmaydi (yangi versiya uz_map2.bin dan foydalanadi)
     androidResources {
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!uz_map.bin"
+        noCompress += "pmtiles"
     }
 
     // Doimiy sinov imzosi: har bir yangi versiya eskisining ustidan o'rnatiladi.
@@ -53,7 +54,7 @@ android {
 
 dependencies {
     // Oflayn o'zbekcha nutqni tanish (Madina ovozli boshqaruvi)
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
 }
