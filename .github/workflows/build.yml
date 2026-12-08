@@ -44,6 +44,12 @@ jobs:
           ./gradlew testDebugUnitTest --info --no-daemon 2>&1 | grep -E '→|FAILED|Expected|expected|BUILD|NATIJA|✗' || true
           ./gradlew testDebugUnitTest assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk AvtoLauncher.apk
+      - name: Xarita uslubini tekshirish
+        run: |
+          for f in /tmp/style_day.json /tmp/style_night.json; do
+            sed 's#pmtiles://file://[^"]*#https://example.com/t.json#; s#asset://#https://example.com/#' $f > /tmp/v.json
+            npx -y -p @maplibre/maplibre-gl-style-spec gl-style-validate /tmp/v.json && echo "USLUB OK $f"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: AvtoLauncher-apk
