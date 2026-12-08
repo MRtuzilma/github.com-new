@@ -173,6 +173,12 @@ layers:
     attributes:
     - key: admin_level
       type: integer
+    - key: name
+      min_zoom: 12
+      coalesce:
+      - tag_value: name:uz-Latn
+      - tag_value: name:uz
+      - tag_value: name
 
 - id: boundary_label
   features:
@@ -191,6 +197,18 @@ layers:
     - key: admin_level
       type: integer
     - *name
+
+- id: place_area
+  features:
+  - source: osm
+    geometry: polygon
+    min_zoom: 12
+    min_size: 0
+    include_when:
+      place: [ city, town, village, hamlet ]
+    attributes:
+    - key: kind
+      type: match_value
 
 - id: place
   features:
