@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "uz.avtolauncher"
-        minSdk = 21
+        minSdk = 23
         targetSdk = 34
         versionCode = 67
         // Ovozli boshqaruv (Vosk) — faqat planshetlarda ishlatiladigan protsessor turlari (hajm kichikroq)
