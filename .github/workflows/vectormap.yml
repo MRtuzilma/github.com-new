@@ -1,0 +1,38 @@
+name: Vektor xarita (O'zbekiston)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tools/uzmap.yml
+  schedule:
+    - cron: "41 2 2 * *"   # har oyning 2-kuni yangilanadi
+
+permissions:
+  contents: write
+
+jobs:
+  tiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Yuklab olish
+        run: |
+          curl -fL --retry 5 -o uzbekistan.osm.pbf https://download.geofabrik.de/asia/uzbekistan-latest.osm.pbf
+          curl -fL --retry 5 -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.11.2/planetiler.jar
+          ls -la
+      - name: Xarita yaratish
+        run: |
+          java -Xmx5g -jar planetiler.jar generate-custom --schema=tools/uzmap.yml --area=uzbekistan --output=uz.pmtiles --force --download=false 2>&1 | tail -60
+          ls -la uz.pmtiles
+      - name: Relizga joylash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view uzmap >/dev/null 2>&1 || gh release create uzmap --title "O'zbekiston xaritasi" --notes "Launcher ichidagi oflayn xarita (OSM)" --latest=false
+          gh release upload uzmap uz.pmtiles --clobber

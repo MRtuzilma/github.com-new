@@ -32,6 +32,12 @@ jobs:
             echo "vosk-small-uz-0.22-1" > app/src/main/assets/model-uz/uuid
           fi
           du -sh app/src/main/assets/model-uz
+      - name: O'zbekiston vektor xaritasi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download uzmap -p uz.pmtiles -D app/src/main/assets --clobber || echo "xarita hali yo'q"
+          ls -la app/src/main/assets
       - name: APK yig'ish
         run: |
           chmod +x gradlew

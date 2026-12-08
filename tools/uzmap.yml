@@ -1,0 +1,229 @@
+schema_name: AvtoUz
+schema_description: O'zbekiston oflayn xaritasi (Avto Launcher uchun)
+attribution: <a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap</a>
+args:
+  area: uzbekistan
+  maxzoom: 14
+sources:
+  osm:
+    type: osm
+    url: '${ "geofabrik:" + args.area }'
+    local_path: '${ args.area + ".osm.pbf" }'
+definitions:
+  attributes:
+  - &name
+    key: name
+    coalesce:
+    - tag_value: name:uz-Latn
+    - tag_value: name:uz
+    - tag_value: name
+
+layers:
+
+- id: water
+  features:
+  - source: osm
+    geometry: polygon
+    min_zoom: 6
+    min_size: 2
+    include_when:
+      natural: water
+      waterway: [ riverbank, dock ]
+      landuse: [ reservoir, basin ]
+  tile_post_process:
+    merge_polygons:
+      min_area: 2
+      tolerance: 0.5
+
+- id: waterway
+  features:
+  - source: osm
+    geometry: line
+    min_zoom:
+      default_value: 12
+      overrides:
+        8:
+          waterway: river
+        10:
+          waterway: canal
+    include_when:
+      waterway: [ river, canal ]
+    attributes:
+    - key: kind
+      type: match_value
+    - key: name
+      min_zoom: 12
+      coalesce:
+      - tag_value: name:uz-Latn
+      - tag_value: name:uz
+      - tag_value: name
+  tile_post_process:
+    merge_line_strings:
+      min_length: 2
+      tolerance: 0.5
+      buffer: 4
+
+- id: landuse
+  features:
+  - source: osm
+    geometry: polygon
+    min_zoom:
+      default_value: 11
+      overrides:
+        9:
+          landuse: residential
+    min_size: 2
+    include_when:
+      landuse: [ residential, industrial, commercial, retail, cemetery, forest ]
+      leisure: [ park, stadium ]
+      natural: wood
+    attributes:
+    - key: kind
+      coalesce:
+      - tag_value: landuse
+      - tag_value: leisure
+      - tag_value: natural
+  tile_post_process:
+    merge_polygons:
+      min_area: 2
+      tolerance: 0.5
+
+- id: roads
+  features:
+  - source: osm
+    geometry: line
+    min_size: 0
+    min_zoom:
+      default_value: 13
+      overrides:
+        5:
+          highway: [ motorway, trunk ]
+        7:
+          highway: primary
+        9:
+          highway: [ secondary, motorway_link, trunk_link ]
+        10:
+          highway: [ tertiary, primary_link ]
+        11:
+          highway: [ secondary_link, tertiary_link ]
+        12:
+          highway: [ unclassified, residential ]
+    include_when:
+      highway:
+      - motorway
+      - motorway_link
+      - trunk
+      - trunk_link
+      - primary
+      - primary_link
+      - secondary
+      - secondary_link
+      - tertiary
+      - tertiary_link
+      - unclassified
+      - residential
+      - living_street
+      - service
+    exclude_when:
+      area: yes
+    attributes:
+    - key: kind
+      value: '${ match_value.replace("_link", "") }'
+    - key: name
+      min_zoom: 12
+      coalesce:
+      - tag_value: name:uz-Latn
+      - tag_value: name:uz
+      - tag_value: name
+    - key: ref
+      min_zoom: 9
+    - key: maxspeed
+      type: integer
+      min_zoom: 13
+  - source: osm
+    geometry: line
+    min_zoom: 9
+    include_when:
+      railway: rail
+    attributes:
+    - key: kind
+      value: rail
+  tile_post_process:
+    merge_line_strings:
+      min_length: 0
+      tolerance: 0.4
+      buffer: 8
+
+- id: boundary
+  features:
+  - source: osm
+    geometry: polygon
+    min_size: 0
+    min_zoom:
+      default_value: 8
+      overrides:
+        0:
+          admin_level: '2'
+        4:
+          admin_level: '4'
+    include_when:
+      __all__:
+      - boundary: administrative
+      - admin_level: [ '2', '4', '5', '6' ]
+    attributes:
+    - key: admin_level
+      type: integer
+
+- id: boundary_label
+  features:
+  - source: osm
+    geometry: polygon_point_on_surface
+    min_zoom:
+      default_value: 9
+      overrides:
+        5:
+          admin_level: '4'
+    include_when:
+      __all__:
+      - boundary: administrative
+      - admin_level: [ '4', '6' ]
+    attributes:
+    - key: admin_level
+      type: integer
+    - *name
+
+- id: place
+  features:
+  - source: osm
+    geometry: point
+    include_when:
+      place: [ city, town, village, hamlet, suburb ]
+    exclude_when:
+      name: ''
+    min_zoom:
+      default_value: 13
+      overrides:
+        5:
+          place: city
+        8:
+          place: town
+        10:
+          place: village
+        12:
+          place: suburb
+    attributes:
+    - key: kind
+      type: match_value
+    - key: capital
+    - *name
+
+- id: radar
+  features:
+  - source: osm
+    geometry: point
+    min_zoom: 10
+    include_when:
+      highway: speed_camera
+    attributes:
+    - key: maxspeed
+      type: integer
