@@ -168,6 +168,7 @@ object SpeedZone {
 
     /** Har GPS nuqtasida (asosiy oqimda, juda tez — faqat yaqin katakchalar tekshiriladi). */
     fun onLocation(loc: Location) {
+        if (fromMap(loc)) return
         val pl = places ?: return
         val rd = roads ?: return
         val lat = loc.latitude
@@ -226,25 +227,181 @@ object SpeedZone {
             highway -> Zone.HIGHWAY
             else -> Zone.OPEN
         }
-        if (z == zone) {
+        commit(z, null, when (z) {
+            Zone.HIGHWAY -> "trassadan 70 m ichida"
+            Zone.OPEN -> "yaqinda aholi punkti yo'q"
+            else -> why
+        }, lat, lon)
+    }
+
+    /** Belgidagi tezlik (xaritadagi yo'l uchun belgilangan bo'lsa) — hudud tezligidan ustun. */
+    @Volatile var signLimit: Int? = null
+        private set
+
+    /** Hozirgi cheklov: yo'l belgisi bo'lsa — o'sha, aks holda hudud bo'yicha. */
+    val limit: Int? get() = signLimit ?: zone?.limit
+
+    private var pendingSign: Int? = null
+
+    private fun commit(z: Zone, sign: Int?, why: String, lat: Double, lon: Double) {
+        if (z == zone && sign == signLimit) {
             pendingCount = 0
             return
         }
-        // GPS sakrashlaridan himoya: yangi hudud 3 marta ketma-ket (~1.5 s) tasdiqlansa o'zgaradi
-        if (z == pending) pendingCount++ else {
+        // GPS sakrashlaridan himoya: yangi holat 3 marta ketma-ket (~3 s) tasdiqlansa o'zgaradi
+        if (z == pending && sign == pendingSign) pendingCount++ else {
             pending = z
+            pendingSign = sign
             pendingCount = 1
         }
         if (zone != null && pendingCount < 3) return
         zone = z
+        signLimit = sign
         pendingCount = 0
-        reason = when (z) {
-            Zone.HIGHWAY -> "trassadan 70 m ichida"
-            Zone.OPEN -> "yaqinda aholi punkti yo'q"
-            else -> why
-        }
-        Diag.log("Hudud: ${z.label} (${z.limit}) — $reason · ${"%.5f".format(lat)},${"%.5f".format(lon)}")
+        reason = why
+        Diag.log("Hudud: ${z.label} (${sign ?: z.limit}) — $reason · ${"%.5f".format(lat)},${"%.5f".format(lon)}")
         onChange?.invoke(z)
+    }
+
+    // =================== Vektor xarita bo'yicha aniqlash ===================
+
+    @Volatile private var busy = false
+
+    private fun fromMap(loc: Location): Boolean {
+        if (UzTiles.path == null) return false
+        if (busy) return true
+        busy = true
+        val lat = loc.latitude; val lon = loc.longitude
+        val kmh = if (loc.hasSpeed()) loc.speed * 3.6f else 0f
+        val brg = if (loc.hasBearing() && kmh >= 10f) loc.bearing else -1f
+        io.execute {
+            val r = try { classify(lat, lon, brg) } catch (e: Exception) { null }
+            main.post {
+                busy = false
+                if (r != null) commit(r.zone, r.sign, r.why, lat, lon)
+            }
+        }
+        return true
+    }
+
+    private class Res(val zone: Zone, val sign: Int?, val why: String)
+
+    private const val Z = 14
+
+    private fun inRing(r: IntArray, x: Double, y: Double, acc: BooleanArray) {
+        var j = r.size - 2
+        var i = 0
+        while (i < r.size) {
+            val xi = r[i].toDouble(); val yi = r[i + 1].toDouble()
+            val xj = r[j].toDouble(); val yj = r[j + 1].toDouble()
+            if ((yi > y) != (yj > y) && x < xi + (xj - xi) * (y - yi) / (yj - yi)) acc[0] = !acc[0]
+            j = i
+            i += 2
+        }
+    }
+
+    private fun contains(f: UzTiles.Feature, x: Double, y: Double): Boolean {
+        if (f.type != 3) return false
+        val acc = BooleanArray(1)
+        for (r in f.geom) if (r.size >= 6) inRing(r, x, y, acc)
+        return acc[0]
+    }
+
+    private fun cityName(level: Int, name: String): Boolean {
+        val n = name.lowercase()
+        if (level == 4) return !(n.contains("viloyat") || n.contains("respublika") || n.contains("област") ||
+            n.contains("вилоят") || n.contains("республика") || n.contains("qoraqalpog"))
+        return n.contains("shahri") || n.contains("shahar") || n.contains("shahr") || n.contains("город") || n.contains("шаҳ")
+    }
+
+    /** Fon oqimida: xarita katagi bo'yicha hudud va yo'l belgisi. */
+    private fun classify(lat: Double, lon: Double, brg: Float): Res? {
+        val n = (1 shl Z).toDouble()
+        val fx = (lon + 180.0) / 360.0 * n
+        val latR = Math.toRadians(lat)
+        val fy = (1.0 - Math.log(Math.tan(latR) + 1.0 / Math.cos(latR)) / Math.PI) / 2.0 * n
+        val tx = Math.floor(fx).toInt(); val ty = Math.floor(fy).toInt()
+        val t = UzTiles.tile(Z, tx, ty) ?: return null
+        val ext = t.extent.toDouble()
+        val x = (fx - tx) * ext; val y = (fy - ty) * ext
+        val mPerUnit = 40075016.686 * Math.cos(latR) / n / ext
+
+        // 1) Shahar chegarasi ichidami ("... shahri", Toshkent shahri)
+        var cityName: String? = null
+        t.layers["boundary"]?.forEach { f ->
+            val lvl = f.int("admin_level") ?: return@forEach
+            if (lvl != 4 && lvl != 6) return@forEach
+            val nm = f.str("name") ?: return@forEach
+            if (cityName == null && cityName(lvl, nm) && contains(f, x, y)) cityName = nm
+        }
+        // 2) Aholi punkti hududi (place) yoki uylar (residential)
+        var placeKind: String? = null
+        t.layers["place_area"]?.forEach { f -> if (placeKind == null && contains(f, x, y)) placeKind = f.str("kind") }
+        var homes = false
+        t.layers["landuse"]?.forEach { f -> if (!homes && f.str("kind") == "residential" && contains(f, x, y)) homes = true }
+
+        // 3) Eng yaqin yo'l (harakat yo'nalishiga mos)
+        var best = Double.MAX_VALUE
+        var roadKind: String? = null
+        var roadMax: Int? = null
+        t.layers["roads"]?.forEach { f ->
+            val k = f.str("kind") ?: return@forEach
+            if (k == "rail") return@forEach
+            for (line in f.geom) {
+                var i = 0
+                while (i + 3 < line.size) {
+                    val ax = line[i].toDouble(); val ay = line[i + 1].toDouble()
+                    val bx = line[i + 2].toDouble(); val by = line[i + 3].toDouble()
+                    i += 2
+                    val dx = bx - ax; val dy = by - ay
+                    val l2 = dx * dx + dy * dy
+                    if (l2 <= 0.0) continue
+                    val u = (((x - ax) * dx + (y - ay) * dy) / l2).coerceIn(0.0, 1.0)
+                    val px = ax + u * dx - x; val py = ay + u * dy - y
+                    var d = Math.sqrt(px * px + py * py) * mPerUnit
+                    if (d > 40.0) continue
+                    if (brg >= 0f) {
+                        val segB = (Math.toDegrees(Math.atan2(dx, -dy)) + 360.0) % 180.0
+                        var diff = Math.abs(segB - (brg % 180f))
+                        if (diff > 90) diff = 180 - diff
+                        if (diff > 35) d += 25.0 // yo'nalishi mos kelmagan yo'l (kesishma, yon yo'l)
+                    }
+                    if (d < best) {
+                        best = d; roadKind = k; roadMax = f.int("maxspeed")?.takeIf { it in 5..150 }
+                    }
+                }
+            }
+        }
+        val onRoad = best <= 30.0
+        val sign = if (onRoad) roadMax else null
+        val major = onRoad && (roadKind == "motorway" || roadKind == "trunk")
+
+        // 4) Shaharcha / tuman markazi yaqinidagi uylar — shahar
+        var townNear: String? = null
+        if (cityName == null && homes && placeKind == null) {
+            loop@ for (ddx in -1..1) for (ddy in -1..1) {
+                val nt = if (ddx == 0 && ddy == 0) t else UzTiles.tile(Z, tx + ddx, ty + ddy) ?: continue
+                for (f in nt.layers["place"] ?: continue) {
+                    val k = f.str("kind")
+                    if (k != "city" && k != "town") continue
+                    val g = f.geom.firstOrNull() ?: continue
+                    if (g.size < 2) continue
+                    val gx = g[0] + ddx * ext; val gy = g[1] + ddy * ext
+                    val dm = Math.hypot(gx - x, gy - y) * mPerUnit
+                    if (dm <= (if (k == "city") 4000.0 else 1500.0)) { townNear = f.str("name") ?: k; break@loop }
+                }
+            }
+        }
+
+        val signTxt = if (sign != null) ", yo'l belgisi $sign" else ""
+        return when {
+            cityName != null -> Res(Zone.CITY, sign, "shahar chegarasi: $cityName$signTxt")
+            placeKind == "city" || placeKind == "town" -> Res(Zone.CITY, sign, "shahar hududi$signTxt")
+            townNear != null -> Res(Zone.CITY, sign, "shahar uylari orasida ($townNear)$signTxt")
+            placeKind != null || homes -> Res(Zone.SETTLEMENT, sign, "aholi punkti$signTxt")
+            major -> Res(Zone.HIGHWAY, sign, "trassa ($roadKind)$signTxt")
+            else -> Res(Zone.OPEN, sign, (if (onRoad) "aholi punktidan tashqari yo'l" else "aholisiz hudud") + signTxt)
+        }
     }
 
     /** Nuqta biror turar-joy ko'pburchagi ichidami (nur kesish usuli). */

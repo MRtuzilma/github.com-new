@@ -1082,6 +1082,7 @@ class DashActivity : Activity() {
         gaugeBig.limit = speedLimit()
         SpeedZone.onChange = { applySpeedLimit() }
         SpeedZone.init(this)
+        UzTiles.ensure(this)
         for (b in arrayOf(btnBt, btnBtTrip)) {
             b.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
             b.setTextColor(pal.accent)
@@ -1261,7 +1262,7 @@ class DashActivity : Activity() {
     /** Hozir amaldagi chegara (avto rejimda — hudud bo'yicha; hudud hali noma'lum bo'lsa — ogohlantirilmaydi). */
     private fun speedLimit(): Int {
         val s = speedLimitSetting()
-        return if (s == -1) SpeedZone.zone?.limit ?: 0 else s
+        return if (s == -1) SpeedZone.limit ?: 0 else s
     }
 
     private fun applySpeedLimit() {
@@ -1276,7 +1277,7 @@ class DashActivity : Activity() {
         if (lastLocation == null) return
         val z = SpeedZone.zone
         if (speedLimitSetting() == -1 && z != null) {
-            gpsHint.text = "${z.label} · ${z.limit}"
+            gpsHint.text = "${z.label} · ${SpeedZone.limit ?: z.limit}"
             gpsHint.setOnClickListener { pickSpeedLimit() }
             gpsHint.visibility = View.VISIBLE
         } else {

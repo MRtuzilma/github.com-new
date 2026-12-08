@@ -33,6 +33,7 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.expressions.Expression as E
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.Point
 
@@ -42,6 +43,10 @@ import org.maplibre.geojson.Point
  * Mashina yo'nalishi bo'yicha aylanadi va yotiq (3D) ko'rinishda — Yandex'dagidek.
  */
 class LauncherMap(ctx: Context) : FrameLayout(ctx) {
+
+    private companion object {
+        val CAR_IMAGES = arrayOf("car", "car_brake", "car_night", "car_night_brake")
+    }
 
     private val mapView: MapView
     private var map: MapLibreMap? = null
@@ -133,6 +138,7 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         mask.setColor(surface)
         dark = !isDay
         loadStyle()
+        updateCar()
     }
 
     /** Joriy tezlik cheklovi (0 — ko'rsatilmaydi). */
@@ -148,37 +154,16 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
     private var tilesPath: String? = null
     private var copying = false
 
-    /** Xarita fayli ilova ichidan (assets) ichki xotiraga bir marta ko'chiriladi. */
     private fun ensureTiles(): Boolean {
-        if (tilesPath != null) return true
+        UzTiles.path?.let { tilesPath = it; return true }
         if (copying) return false
         copying = true
-        val app = context.applicationContext
-        Thread({
-            val out = java.io.File(app.filesDir, "uz.pmtiles")
-            try {
-                val want = try { app.assets.openFd("uz.pmtiles").use { it.length } } catch (e: Exception) { -1L }
-                val ver = try { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime } catch (e: Exception) { 0L }
-                val prefs = app.getSharedPreferences("map", Context.MODE_PRIVATE)
-                if (!out.exists() || out.length() != want || prefs.getLong("ver", -1) != ver) {
-                    val tmp = java.io.File(app.filesDir, "uz.pmtiles.tmp")
-                    app.assets.open("uz.pmtiles").use { i -> tmp.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
-                    out.delete()
-                    tmp.renameTo(out)
-                    prefs.edit().putLong("ver", ver).apply()
-                    Diag.log("Xarita: O'zbekiston xaritasi tayyorlandi (${out.length() / 1048576} MB)")
-                }
-                handler.post {
-                    tilesPath = out.absolutePath
-                    copying = false
-                    styleDark = null
-                    loadStyle()
-                }
-            } catch (e: Exception) {
-                Diag.log("Xarita fayli topilmadi: $e")
-                handler.post { copying = false }
-            }
-        }, "map-copy").start()
+        UzTiles.ensure(context) { p ->
+            tilesPath = p
+            copying = false
+            styleDark = null
+            loadStyle()
+        }
         return false
     }
 
@@ -193,26 +178,23 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         m.setStyle(Style.Builder().fromJson(json)) { s ->
             style = s
             try {
-                s.addImage("car", carBitmap())
+                for (n in CAR_IMAGES) carImage(n)?.let { s.addImage(n, it) }
                 s.addImage("radar", radarBitmap())
                 val src = GeoJsonSource("me")
                 s.addSource(src)
                 s.addLayer(
                     SymbolLayer("car", "me").withProperties(
-                        PropertyFactory.iconImage("car"),
+                        PropertyFactory.iconImage(E.get("img")),
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
+                        // Mashina xarita bilan birga buriladi, lekin doim ekranga qarab "turadi" (3D ko'rinish)
                         PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
-                        PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
-                        PropertyFactory.iconRotate(org.maplibre.android.style.expressions.Expression.get("b")),
+                        PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
+                        PropertyFactory.iconRotate(E.get("b")),
+                        PropertyFactory.iconOffset(arrayOf(0f, -10.6f)),
                         PropertyFactory.iconSize(
-                            org.maplibre.android.style.expressions.Expression.interpolate(
-                                org.maplibre.android.style.expressions.Expression.linear(),
-                                org.maplibre.android.style.expressions.Expression.zoom(),
-                                org.maplibre.android.style.expressions.Expression.stop(10, 0.35f),
-                                org.maplibre.android.style.expressions.Expression.stop(15, 0.55f),
-                                org.maplibre.android.style.expressions.Expression.stop(18, 0.9f)
-                            )
+                            E.interpolate(E.linear(), E.zoom(),
+                                E.stop(8, 0.35f), E.stop(13, 0.7f), E.stop(16, 0.95f), E.stop(18, 1.15f))
                         )
                     )
                 )
@@ -223,12 +205,58 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         }
     }
 
+    // Ko'rsatilayotgan holat (silliq harakat uchun)
+    private var carLat = Double.NaN
+    private var carLon = Double.NaN
+    private var carB = 0f
+    private var anim: android.animation.ValueAnimator? = null
+    private var prevKmh = -1f
+    private var prevTime = 0L
+    private var brakeUntil = 0L
+    private val brakeOff = Runnable { updateCar() }
+
+    private fun carImageName(): String {
+        val br = android.os.SystemClock.uptimeMillis() < brakeUntil
+        return when {
+            dark && br -> "car_night_brake"
+            dark -> "car_night"
+            br -> "car_brake"
+            else -> "car"
+        }
+    }
+
     private fun updateCar() {
-        val l = loc ?: return
+        if (carLat.isNaN()) return
         val src = style?.getSourceAs<GeoJsonSource>("me") ?: return
-        val f = Feature.fromGeometry(Point.fromLngLat(l.longitude, l.latitude))
-        f.addNumberProperty("b", bearing)
+        val f = Feature.fromGeometry(Point.fromLngLat(carLon, carLat))
+        f.addNumberProperty("b", carB)
+        f.addStringProperty("img", carImageName())
         src.setGeoJson(f)
+    }
+
+    /** Mashinani yangi joyga silliq olib boradi (GPS soniyada bir marta keladi). */
+    private fun moveCar(l: Location, ms: Long) {
+        anim?.cancel()
+        if (carLat.isNaN() || ms <= 0) {
+            carLat = l.latitude; carLon = l.longitude; carB = bearing
+            updateCar(); return
+        }
+        val la0 = carLat; val lo0 = carLon; val b0 = carB
+        var db = bearing - b0
+        while (db > 180) db -= 360
+        while (db < -180) db += 360
+        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ms
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { va ->
+                val t = va.animatedValue as Float
+                carLat = la0 + (l.latitude - la0) * t
+                carLon = lo0 + (l.longitude - lo0) * t
+                carB = b0 + db * t
+                updateCar()
+            }
+            start()
+        }
     }
 
     // =================== Kuzatish ===================
@@ -246,8 +274,23 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         val kmh = if (l.hasSpeed()) l.speed * 3.6f else 0f
         if (l.hasBearing() && kmh >= 5f) bearing = l.bearing
         loc = l
-        if (!started || visibility != View.VISIBLE) return
-        updateCar()
+        // Keskin sekinlashish (soniyasiga 5 km/soat dan ko'p) — stop chiroqlari yonadi
+        val now = android.os.SystemClock.uptimeMillis()
+        if (prevKmh >= 0f && now > prevTime) {
+            val dt = (now - prevTime) / 1000f
+            if (dt in 0.3f..3f && (prevKmh - kmh) / dt >= 5f && prevKmh >= 8f) {
+                brakeUntil = now + 1800
+                handler.removeCallbacks(brakeOff)
+                handler.postDelayed(brakeOff, 1850)
+            }
+        }
+        prevKmh = kmh
+        prevTime = now
+        if (!started || visibility != View.VISIBLE) {
+            carLat = l.latitude; carLon = l.longitude; carB = bearing
+            return
+        }
+        moveCar(l, 950)
         if (following) moveCamera(950)
     }
 
@@ -283,7 +326,7 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         started = true
         mapView.onStart()
         mapView.onResume()
-        updateCar()
+        loc?.let { moveCar(it, 0) }
         if (following) moveCamera(0)
     }
 
@@ -291,6 +334,7 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         if (!started) return
         started = false
         handler.removeCallbacks(backToFollow)
+        anim?.cancel()
         mapView.onPause()
         mapView.onStop()
     }
@@ -309,69 +353,14 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
 
     // =================== Belgilar ===================
 
-    /** Oq yengil avtomobil (tepadan ko'rinish, old tomoni yuqorida). */
-    private fun carBitmap(): Bitmap {
-        val w = 120
-        val h = 240
-        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        // Soya
-        p.color = 0x66000000
-        p.maskFilter = BlurMaskFilter(10f, BlurMaskFilter.Blur.NORMAL)
-        c.drawRoundRect(RectF(16f, 18f, w - 16f, h - 10f), 38f, 38f, p)
-        p.maskFilter = null
-        // Kuzov
-        val body = RectF(20f, 12f, w - 20f, h - 16f)
-        p.shader = LinearGradient(body.left, 0f, body.right, 0f,
-            intArrayOf(0xFFD9DDE2.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFD9DDE2.toInt()),
-            floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP)
-        val bodyPath = Path().apply {
-            moveTo(w / 2f, body.top)
-            cubicTo(body.right - 4f, body.top, body.right, body.top + 20f, body.right, body.top + 46f)
-            lineTo(body.right, body.bottom - 30f)
-            cubicTo(body.right, body.bottom - 6f, body.right - 10f, body.bottom, w / 2f, body.bottom)
-            cubicTo(body.left + 10f, body.bottom, body.left, body.bottom - 6f, body.left, body.bottom - 30f)
-            lineTo(body.left, body.top + 46f)
-            cubicTo(body.left, body.top + 20f, body.left + 4f, body.top, w / 2f, body.top)
-            close()
-        }
-        c.drawPath(bodyPath, p)
-        p.shader = null
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 2.5f
-        p.color = 0xFF9AA3AD.toInt()
-        c.drawPath(bodyPath, p)
-        p.style = Paint.Style.FILL
-        // Oynalar (to'q)
-        p.color = 0xFF263238.toInt()
-        val wind = Path().apply {
-            moveTo(body.left + 10f, 78f); lineTo(body.right - 10f, 78f)
-            lineTo(body.right - 16f, 108f); lineTo(body.left + 16f, 108f); close()
-        }
-        c.drawPath(wind, p)
-        val rear = Path().apply {
-            moveTo(body.left + 16f, 178f); lineTo(body.right - 16f, 178f)
-            lineTo(body.right - 11f, 196f); lineTo(body.left + 11f, 196f); close()
-        }
-        c.drawPath(rear, p)
-        c.drawRect(body.left + 3f, 110f, body.left + 9f, 172f, p)
-        c.drawRect(body.right - 9f, 110f, body.right - 3f, 172f, p)
-        // Tom
-        p.color = 0xFFF1F3F5.toInt()
-        c.drawRoundRect(RectF(body.left + 14f, 108f, body.right - 14f, 178f), 10f, 10f, p)
-        // Ko'zgular
-        p.color = 0xFFE3E6EA.toInt()
-        c.drawRoundRect(RectF(body.left - 9f, 86f, body.left + 2f, 98f), 4f, 4f, p)
-        c.drawRoundRect(RectF(body.right - 2f, 86f, body.right + 9f, 98f), 4f, 4f, p)
-        // Faralar va stop chiroqlar
-        p.color = 0xFFFFF4C2.toInt()
-        c.drawRoundRect(RectF(body.left + 6f, body.top + 10f, body.left + 26f, body.top + 18f), 4f, 4f, p)
-        c.drawRoundRect(RectF(body.right - 26f, body.top + 10f, body.right - 6f, body.top + 18f), 4f, 4f, p)
-        p.color = 0xFFE53935.toInt()
-        c.drawRoundRect(RectF(body.left + 6f, body.bottom - 14f, body.left + 24f, body.bottom - 7f), 3f, 3f, p)
-        c.drawRoundRect(RectF(body.right - 24f, body.bottom - 14f, body.right - 6f, body.bottom - 7f), 3f, 3f, p)
-        return b
+    /** 3D oq sedan rasmlari (tools/render_car.py bilan tayyorlangan, @2x). */
+    private fun carImage(name: String): Bitmap? = try {
+        context.assets.open("car/$name.png").use { i ->
+            android.graphics.BitmapFactory.decodeStream(i, null,
+                android.graphics.BitmapFactory.Options().apply { inScaled = false })
+        }?.also { it.density = android.util.DisplayMetrics.DENSITY_DEFAULT * 2 }
+    } catch (e: Exception) {
+        Diag.log("Xarita: mashina rasmi yo'q: $e"); null
     }
 
     private fun radarBitmap(): Bitmap {
