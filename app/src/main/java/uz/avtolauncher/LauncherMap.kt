@@ -145,11 +145,49 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         }
     }
 
+    private var tilesPath: String? = null
+    private var copying = false
+
+    /** Xarita fayli ilova ichidan (assets) ichki xotiraga bir marta ko'chiriladi. */
+    private fun ensureTiles(): Boolean {
+        if (tilesPath != null) return true
+        if (copying) return false
+        copying = true
+        val app = context.applicationContext
+        Thread({
+            val out = java.io.File(app.filesDir, "uz.pmtiles")
+            try {
+                val want = try { app.assets.openFd("uz.pmtiles").use { it.length } } catch (e: Exception) { -1L }
+                val ver = try { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime } catch (e: Exception) { 0L }
+                val prefs = app.getSharedPreferences("map", Context.MODE_PRIVATE)
+                if (!out.exists() || out.length() != want || prefs.getLong("ver", -1) != ver) {
+                    val tmp = java.io.File(app.filesDir, "uz.pmtiles.tmp")
+                    app.assets.open("uz.pmtiles").use { i -> tmp.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
+                    out.delete()
+                    tmp.renameTo(out)
+                    prefs.edit().putLong("ver", ver).apply()
+                    Diag.log("Xarita: O'zbekiston xaritasi tayyorlandi (${out.length() / 1048576} MB)")
+                }
+                handler.post {
+                    tilesPath = out.absolutePath
+                    copying = false
+                    styleDark = null
+                    loadStyle()
+                }
+            } catch (e: Exception) {
+                Diag.log("Xarita fayli topilmadi: $e")
+                handler.post { copying = false }
+            }
+        }, "map-copy").start()
+        return false
+    }
+
     private fun loadStyle() {
         val m = map ?: return
+        if (!ensureTiles()) return
         if (styleDark == dark) return
         styleDark = dark
-        val json = try { MapStyle.build(dark) } catch (e: Exception) {
+        val json = try { MapStyle.build(dark, tilesPath!!) } catch (e: Exception) {
             Diag.log("Xarita uslubi xatosi: $e"); return
         }
         m.setStyle(Style.Builder().fromJson(json)) { s ->
@@ -385,7 +423,7 @@ object MapStyle {
         put("interpolate"); put(a("exponential", 1.6)); put(a("zoom")); stops.forEach { put(it) }
     }
 
-    fun build(dark: Boolean): String {
+    fun build(dark: Boolean, tiles: String): String {
         val p = if (dark) NIGHT else DAY
         val layers = JSONArray()
         fun add(l: JSONObject) { layers.put(l) }
@@ -483,7 +521,7 @@ object MapStyle {
             "version" to 8,
             "name" to "AvtoUz",
             "glyphs" to "asset://glyphs/{fontstack}/{range}.pbf",
-            "sources" to o("uz" to o("type" to "vector", "url" to "pmtiles://asset://uz.pmtiles", "maxzoom" to 14)),
+            "sources" to o("uz" to o("type" to "vector", "url" to "pmtiles://file://$tiles")),
             "layers" to layers
         )
         return style.toString()

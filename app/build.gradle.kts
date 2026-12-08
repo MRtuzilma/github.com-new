@@ -54,7 +54,7 @@ android {
 
 dependencies {
     // Oflayn o'zbekcha nutqni tanish (Madina ovozli boshqaruvi)
-    implementation("org.maplibre.gl:android-sdk:13.8.0")
+    implementation("org.maplibre.gl:android-sdk:11.13.5")
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
 }
