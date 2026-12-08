@@ -128,6 +128,9 @@ class VoiceService : Service() {
     }
 
     private fun listen(m: Model) {
+        listening = true
+        audioThread = Thread({
+        // Tanish moslamasi fon oqimida yaratiladi — ekran qotmasligi uchun
         val rec = try {
             Recognizer(m, 16000f).also {
                 // Bir nechta taxmin — birinchisi tushunarsiz bo'lsa, keyingisi tekshiriladi
@@ -136,11 +139,9 @@ class VoiceService : Service() {
             }
         } catch (e: Exception) {
             Diag.log("Madina: tanish ishga tushmadi: $e")
-            stopSelf()
-            return
+            main.post { stopSelf() }
+            return@Thread
         }
-        listening = true
-        audioThread = Thread({
             val minBuf = android.media.AudioRecord.getMinBufferSize(
                 16000, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT
             )
@@ -155,6 +156,7 @@ class VoiceService : Service() {
             }
             if (ar == null || ar.state != android.media.AudioRecord.STATE_INITIALIZED) {
                 Diag.log("Madina: mikrofon ochilmadi")
+                try { rec.close() } catch (e: Exception) { }
                 main.post { stopSelf() }
                 return@Thread
             }

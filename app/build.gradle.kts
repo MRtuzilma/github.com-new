@@ -11,12 +11,12 @@ android {
         applicationId = "uz.avtolauncher"
         minSdk = 21
         targetSdk = 34
-        versionCode = 66
+        versionCode = 67
         // Ovozli boshqaruv (Vosk) — faqat planshetlarda ishlatiladigan protsessor turlari (hajm kichikroq)
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
-        versionName = "7.7"
+        versionName = "7.8"
     }
 
     // Eski formatdagi xarita (uz_map.bin) faqat eski versiyalar internetdan yuklashi uchun omborda turadi —
@@ -53,6 +53,7 @@ android {
 
 dependencies {
     // Oflayn o'zbekcha nutqni tanish (Madina ovozli boshqaruvi)
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
 }

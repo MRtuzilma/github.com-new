@@ -399,6 +399,31 @@ class DashActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun dpf(v: Float): Float = v * resources.displayMetrics.density
+    private var mapCard: FrameLayout? = null
+    private var lmap: LauncherMap? = null
+    private var uiStarted = false
+    private fun builtinMap() = prefs().getBoolean("builtin_map", true)
+
+    /** Xarita faqat launcher butun ekranda (Navigator ochilmagan) bo'lsa ko'rinadi. */
+    private fun mapWanted() = builtinMap() && wideLayout && !inMultiWindow && !expanded
+
+    private fun updateMapRun() {
+        val m = lmap ?: return
+        if (uiStarted && mapCard?.visibility == View.VISIBLE) m.resume() else m.pause()
+    }
+
+    private fun setupMap() {
+        val card = FrameLayout(this)
+        val m = try { LauncherMap(this) } catch (e: Throwable) {
+            Diag.log("Xarita ishga tushmadi: $e"); return
+        }
+        card.addView(m, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        card.visibility = View.GONE
+        content.addView(card)
+        mapCard = card
+        lmap = m
+    }
+
     private val inMultiWindow: Boolean get() = Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode
     private fun prefs() = getSharedPreferences("dash", Context.MODE_PRIVATE)
 
@@ -530,6 +555,7 @@ class DashActivity : Activity() {
         // Spidometr ustida surish — yorqinlik (oddiy va safar rejimida ham)
         infoSwipe.brightnessAreas = listOf(gaugeHolder, findViewById(R.id.tripGaugeHolder))
 
+        setupMap()
         setupVideo(savedInstanceState)
         setupSession()
         applyTheme()
@@ -554,6 +580,8 @@ class DashActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        uiStarted = true
+        updateMapRun()
         startGps()
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -623,6 +651,8 @@ class DashActivity : Activity() {
     }
 
     override fun onStop() {
+        uiStarted = false
+        updateMapRun()
         Trip.flush(applicationContext)
         // GPS to'xtatilmaydi: video butun ekranda yoki boshqa ilova ochiq bo'lsa ham
         // tezlik va masofa hisoblanib turadi (launcher qaytganda spidometr darhol ishlaydi)
@@ -655,6 +685,7 @@ class DashActivity : Activity() {
     }
 
     override fun onDestroy() {
+        try { lmap?.destroy() } catch (e: Throwable) { }
         Trip.flush(applicationContext)
         if (webAway) FullVideoActivity.Link.close()
         stopGps()
@@ -700,6 +731,7 @@ class DashActivity : Activity() {
         handler.postDelayed(reHideBars, 500)
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         updateRestoreBar()
+        root.post { relayout() }
         if (isInMultiWindowMode) {
             waitingForSplit = false
             prefs().edit().putBoolean("split_failed", false).apply()
@@ -954,13 +986,20 @@ class DashActivity : Activity() {
         if (wide) {
             videoCard.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f).apply { marginEnd = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            // Launcher xaritasi — Navigator o'rnida, ekranning 1/3 qismi
+            mapCard?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f).apply { marginStart = gap }
         } else {
             videoCard.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.55f)
         }
 
         // Spidometr va soat: joy tor bo'lsa ustma-ust, keng bo'lsa yonma-yon
-        val infoW = if (wide) w / 2.3f else w.toFloat()
+        val showMap = mapWanted()
+        mapCard?.let { mc ->
+            val v = if (showMap) View.VISIBLE else View.GONE
+            if (mc.visibility != v) { mc.visibility = v; updateMapRun() }
+        }
+        val infoW = if (wide) (if (showMap) w / 3.45f else w / 2.3f) else w.toFloat()
         val infoH = (if (wide) h.toFloat() else h * 1.55f / 2.55f) - dp(96)
         if (infoW < infoH * 1.2f) {
             topRow.orientation = LinearLayout.VERTICAL
@@ -1010,6 +1049,11 @@ class DashActivity : Activity() {
         val cardDepth = 7f
         val cm = NeuDrawable.margin(dpf(cardDepth)).toInt()
         videoCard.background = neu(NeuDrawable.RECT, 26, cardDepth, NeuDrawable.RAISED)
+        mapCard?.let {
+            it.background = neu(NeuDrawable.RECT, 26, cardDepth, NeuDrawable.RAISED)
+            it.setPadding(cm + dp(6), cm + dp(6), cm + dp(6), cm + dp(6))
+            lmap?.setColors(pal.surface, pal.isDay)
+        }
         videoCard.setPadding(cm + dp(6), cm + dp(6), cm + dp(6), cm + dp(6))
         // Burchaklar niqob bilan yumaloqlanadi (clip qilinmaydi — video silliq ishlaydi)
         findViewById<CornerMaskView>(R.id.videoMask).setColor(pal.surface)
@@ -1090,7 +1134,7 @@ class DashActivity : Activity() {
             "🚦  Tezlik ogohlantirishi: " + when (limit) { -1 -> "avto (hudud bo'yicha)"; 0 -> "o'chiq"; else -> "$limit km/soat" },
             "🏠  Hozirgi joyni Uy deb saqlash",
             "💼  Hozirgi joyni Ish deb saqlash",
-            "🧭  Navigator'ni yonida ochish",
+            "🗺  Navigator o'rniga launcher xaritasi: " + (if (builtinMap()) "yoqiq" else "o'chiq"),
             "🔄  Safar hisobini nolga tushirish",
             "🔧  Texnik xizmat daftarchasi",
             "🎵  YouTube fon rejimi: " + (if (bgPlayEnabled()) "yoqiq" else "o'chiq"),
@@ -1119,8 +1163,12 @@ class DashActivity : Activity() {
                     3 -> savePlaceHere(Slots.HOME)
                     4 -> savePlaceHere(Slots.WORK)
                     5 -> {
-                        prefs().edit().putBoolean("split_failed", false).apply()
-                        launchNavigatorAdjacent(force = true)
+                        val on = !builtinMap()
+                        prefs().edit().putBoolean("builtin_map", on).apply()
+                        relayout()
+                        Toast.makeText(this, if (on) "Launcher xaritasi yoqildi. Navigator — tugma bilan ochiladi"
+                            else "Navigator yana avtomatik yonida ochiladi", Toast.LENGTH_LONG).show()
+                        if (!on) autoNavigator()
                     }
                     6 -> AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                         .setMessage("Safar hisobini yangidan boshlaysizmi?")
@@ -2891,6 +2939,7 @@ class DashActivity : Activity() {
         expanded = on
         infoSwipe.visibility = if (on) View.GONE else View.VISIBLE
         updateRestoreBar()
+        root.post { relayout() }
     }
 
     private fun hideCustomView() {
@@ -2919,6 +2968,7 @@ class DashActivity : Activity() {
         // Holatni joyida tekshiramiz (saqlangan qiymat kechikishi mumkin)
         val mw = if (Build.VERSION.SDK_INT >= 24) isInMultiWindowMode else false
         if (inMultiWindow || mw || waitingForSplit) return
+        if (builtinMap()) return // launcher xaritasi bor — Navigator faqat tugma bilan ochiladi
         if (prefs().getBoolean("split_failed", false)) return
         launchNavigatorAdjacent(force = false)
     }
@@ -2989,6 +3039,7 @@ class DashActivity : Activity() {
             val kmh = if (location.hasSpeed()) location.speed * 3.6f else 0f
             gauge.setSpeed(if (kmh < 2f) 0f else kmh)
             gaugeBig.setSpeed(if (kmh < 2f) 0f else kmh)
+            lmap?.onLocation(location)
             if (speedLimitSetting() == -1) SpeedZone.onLocation(location)
             checkSpeed(kmh)
             // Masofa va tezlik statistikasi faqat mashina Bluetooth'iga ulanganda hisoblanadi
@@ -3145,9 +3196,19 @@ class DashActivity : Activity() {
     private fun voiceOn() = prefs().getBoolean("voice_on", true)
 
     /** Faqat yoqilgan bo'lsa va mashina Bluetooth'i ulangan paytda tinglaydi. */
+    private val createdAt = android.os.SystemClock.uptimeMillis()
+    private val voiceLater = Runnable { if (!isFinishing) updateVoice() }
+
     private fun updateVoice() {
         val want = voiceOn() && !carAudioSurelyOff() && btState() == 2
         if (want && !VoiceService.running) {
+            // Launcher ochilgandan keyin 8 soniya kutamiz — ochilish paytida ekran qotmasin
+            val wait = 8000 - (android.os.SystemClock.uptimeMillis() - createdAt)
+            if (wait > 0) {
+                handler.removeCallbacks(voiceLater)
+                handler.postDelayed(voiceLater, wait)
+                return
+            }
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 if (!prefs().getBoolean("asked_mic", false)) {
                     prefs().edit().putBoolean("asked_mic", true).apply()
