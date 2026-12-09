@@ -3200,7 +3200,10 @@ class DashActivity : Activity() {
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             // Zaxira manbadan faqat GPS ma'lumotlari (tarmoq joylashuvida tezlik yo'q)
-            if (location.provider != LocationManager.GPS_PROVIDER) return
+            val prov = location.provider
+            val ok = prov == LocationManager.GPS_PROVIDER ||
+                (prov == "fused" && location.hasAccuracy() && location.accuracy <= 30f)
+            if (!ok) return
             // Bir xil nuqta ikki manbadan kelsa — bittasini olamiz
             lastLocation?.let { if (it.time == location.time) return }
             gpsRetries = 0
@@ -3260,12 +3263,16 @@ class DashActivity : Activity() {
     /** GPS uzoq vaqt jim bo'lsa — kuzatuvchini qaytadan ulaymiz (planshet GPS'i "qotib" qolganda). */
     private val gpsRevive = Runnable {
         if (isFinishing) return@Runnable
-        val last = lastLocation?.time ?: 0L
-        if (System.currentTimeMillis() - last > 15_000) {
+        // Diqqat: hali birinchi joy topilmagan bo'lsa GPS'ni qayta yoqmaymiz — sovuq holatda chip
+        // sun'iy yo'ldoshlarni topishi uchun bir necha daqiqa uzluksiz ishlashi kerak
+        val last = lastLocation?.time
+        if (last == null) {
+            handler.postDelayed(gpsRevive, 30_000)
+        } else if (System.currentTimeMillis() - last > 60_000) {
             gpsRetries++
             Diag.log("GPS javob bermayapti — qayta ulanmoqda ($gpsRetries)")
             startGps()
-        }
+        } else handler.postDelayed(gpsRevive, 30_000)
     }
 
     /** GPS o'chiq bo'lsa — buni aytamiz va bosilganda joylashuv sozlamalarini ochamiz. */
@@ -3286,6 +3293,12 @@ class DashActivity : Activity() {
         try {
             lm.removeUpdates(locationListener)
             if (lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
+                // Sovuq startni tezlashtirish: vaqt va sun'iy yo'ldosh orbitalari (A-GPS) ma'lumotini so'raymiz
+                if (lastLocation == null) try {
+                    lm.sendExtraCommand(LocationManager.GPS_PROVIDER, "force_time_injection", android.os.Bundle())
+                    lm.sendExtraCommand(LocationManager.GPS_PROVIDER, "force_xtra_injection", android.os.Bundle())
+                } catch (e: Exception) { }
+                startFused()
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, locationListener, Looper.getMainLooper())
                 // Zaxira: boshqa ilova (masalan, Yandex Navigator) olgan GPS ma'lumotlarini ham qabul qilamiz —
                 // planshet GPS'i bizga javob bermay qolsa ham spidometr ishlayveradi
@@ -3314,7 +3327,45 @@ class DashActivity : Activity() {
         }
     }
 
+    // Google joylashuv xizmati (bo'lsa): Yandex kabi tez va aniq joy topadi
+    private var fusedCb: Any? = null
+
+    private fun startFused() {
+        if (fusedCb != null) return
+        try {
+            if (com.google.android.gms.common.GoogleApiAvailability.getInstance()
+                    .isGooglePlayServicesAvailable(this) != com.google.android.gms.common.ConnectionResult.SUCCESS) return
+            val client = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this)
+            val req = com.google.android.gms.location.LocationRequest.Builder(
+                com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+                .setMinUpdateIntervalMillis(500L).build()
+            val cb = object : com.google.android.gms.location.LocationCallback() {
+                override fun onLocationResult(r: com.google.android.gms.location.LocationResult) {
+                    r.lastLocation?.let { l ->
+                        if (l.provider != LocationManager.GPS_PROVIDER) l.provider = "fused"
+                        locationListener.onLocationChanged(l)
+                    }
+                }
+            }
+            client.requestLocationUpdates(req, cb, Looper.getMainLooper())
+            fusedCb = cb
+            Diag.log("GPS: Google joylashuv xizmati ulandi")
+        } catch (e: SecurityException) {
+        } catch (e: Throwable) {
+            Diag.log("GPS: Google xizmati yo'q ($e)")
+        }
+    }
+
+    private fun stopFused() {
+        val cb = fusedCb as? com.google.android.gms.location.LocationCallback ?: return
+        try {
+            com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this).removeLocationUpdates(cb)
+        } catch (e: Throwable) { }
+        fusedCb = null
+    }
+
     private fun stopGps() {
+        stopFused()
         handler.removeCallbacks(gpsTimeout)
         handler.removeCallbacks(gpsRevive)
         try {

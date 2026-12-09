@@ -232,10 +232,11 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
                         PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
                         PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
                         PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                        PropertyFactory.iconOffset(arrayOf(0f, 45f)),
                         PropertyFactory.iconRotate(E.get("b")),
                         PropertyFactory.iconSize(
                             E.interpolate(E.linear(), E.zoom(),
-                                E.stop(8, 0.40f), E.stop(13, 0.8f), E.stop(16, 1.1f), E.stop(18, 1.3f))
+                                E.stop(8, 0.30f), E.stop(13, 0.58f), E.stop(16, 0.8f), E.stop(18, 0.95f))
                         )
                     )
                 )
@@ -253,7 +254,7 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
                         PropertyFactory.iconRotate(0f),
                         PropertyFactory.iconSize(
                             E.interpolate(E.linear(), E.zoom(),
-                                E.stop(8, 0.35f), E.stop(13, 0.7f), E.stop(16, 0.95f), E.stop(18, 1.15f))
+                                E.stop(8, 0.26f), E.stop(13, 0.5f), E.stop(16, 0.66f), E.stop(18, 0.8f))
                         )
                     )
                 )
@@ -329,6 +330,13 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         val bmp = bmpCache[key] ?: carImage(key)?.also { bmpCache[key] = it } ?: return
         try {
             s.addImage("car_cur", bmp)
+            // GPS nuqtasi mashinaning oldida bo'lsin: rasm yarim uzunlikka orqaga suriladi
+            val a = Math.toRadians(ang.toDouble())
+            val half = 46.0
+            val k = Math.cos(Math.toRadians(tilt.toDouble()))
+            (s.getLayer("car") as? SymbolLayer)?.setProperties(
+                PropertyFactory.iconOffset(arrayOf((-Math.sin(a) * half).toFloat(), (Math.cos(a) * half * k).toFloat()))
+            )
             curKey = key
         } catch (e: Exception) { }
     }
@@ -433,10 +441,10 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         val l = loc ?: return
         val kmh = if (l.hasSpeed()) l.speed * 3.6f else 0f
         val z = when {
-            kmh < 20f -> 16.6
-            kmh < 50f -> 16.2
-            kmh < 80f -> 15.6
-            else -> 15.0
+            kmh < 20f -> 17.6
+            kmh < 50f -> 17.2
+            kmh < 80f -> 16.6
+            else -> 16.0
         }
         lastZoom = z
         val h = mapView.height.toDouble()
