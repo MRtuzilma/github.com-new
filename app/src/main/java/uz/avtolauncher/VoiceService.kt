@@ -115,7 +115,7 @@ class VoiceService : Service() {
             listen(m)
             return
         }
-        Diag.log("Madina: nutq modeli tayyorlanmoqda…")
+        Diag.log("Madina: nutq modeli tayyorlanmoqda… (${ModelStore.ready(this)?.path ?: "yuklab olinadi"})")
         ModelStore.ensure(this) { dir ->
             if (dir == null) {
                 Diag.log("Madina: nutq modeli yo'q — internet ulanganda yuklanadi")
@@ -127,7 +127,7 @@ class VoiceService : Service() {
                 return@ensure
             }
             Thread({
-                val mm = try { Model(dir.absolutePath) } catch (e: Exception) {
+                val mm = try { Model(dir.absolutePath) } catch (e: Throwable) {
                     Diag.log("Madina: model ochilmadi: $e"); null
                 }
                 main.post {
@@ -150,7 +150,7 @@ class VoiceService : Service() {
                 try { it.setMaxAlternatives(4) } catch (e: Exception) { }
                 try { it.setWords(false) } catch (e: Exception) { }
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Diag.log("Madina: tanish ishga tushmadi: $e")
             main.post { stopSelf() }
             return@Thread

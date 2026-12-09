@@ -1193,9 +1193,7 @@ class DashActivity : Activity() {
         SpeedZone.init(this)
         UzTiles.ensure(this)
         // Madina modeli bo'lmasa — internet borida oldindan yuklab qo'yiladi
-        if (voiceOn() && ModelStore.ready(this) == null) root.postDelayed({
-            ModelStore.ensure(this) { if (it != null) updateVoice() }
-        }, 15_000)
+        if (voiceOn() && ModelStore.ready(this) == null) root.postDelayed(modelRetry, 15_000)
         for (b in arrayOf(btnBt, btnBtTrip)) {
             b.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
             b.setTextColor(pal.accent)
@@ -1256,6 +1254,8 @@ class DashActivity : Activity() {
             "☀️  Yorqinlik: " + brightnessLabel(),
             "🎙  Madina ovozli yordamchi: " + (if (voiceOn()) "yoqiq" else "o'chiq"),
             "🔑  Litsenziya: " + licenseLabel(),
+            "🔊  Tezlik cheklovini ovozda aytish: " + (if (sayLimitOn()) "yoqiq" else "o'chiq"),
+            "🏫  Maktab/bog'cha ogohlantirishi: " + (if (eduWarnOn()) "yoqiq" else "o'chiq"),
             "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}"
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -1299,7 +1299,9 @@ class DashActivity : Activity() {
                     10 -> pickBrightnessMode()
                     11 -> toggleVoice()
                     12 -> showLicenseInfo()
-                    13 -> editZoneLimits()
+                    13 -> prefs().edit().putBoolean("say_limit", !sayLimitOn()).apply()
+                    14 -> prefs().edit().putBoolean("edu_warn", !eduWarnOn()).apply()
+                    15 -> editZoneLimits()
                     8 -> {
                         val on = !bgPlayEnabled()
                         prefs().edit().putBoolean("bg_play", on).apply()
@@ -1389,6 +1391,35 @@ class DashActivity : Activity() {
         gaugeBig.limit = speedLimit()
         lmap?.setLimit(speedLimit())
         showZoneHint()
+        announceLimit()
+    }
+
+    // ---- Ovozli ogohlantirishlar (Madina ovozi) ----
+    private var spokenLimit = -1
+    private var spokenAt = 0L
+    private fun sayLimitOn() = prefs().getBoolean("say_limit", true)
+    private fun eduWarnOn() = prefs().getBoolean("edu_warn", true)
+
+    /** Hudud o'zgarib, cheklov boshqacha bo'lsa: "Tezlik cheklovi oltmish". */
+    private fun announceLimit() {
+        if (speedLimitSetting() != -1) return
+        val l = speedLimit()
+        if (l <= 0) return
+        if (spokenLimit == -1) { spokenLimit = l; return } // birinchi aniqlanishda aytilmaydi
+        if (l == spokenLimit) return
+        spokenLimit = l
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!sayLimitOn() || now - spokenAt < 15_000) return
+        val kmh = lastLocation?.let { if (it.hasSpeed()) it.speed * 3.6f else 0f } ?: 0f
+        if (kmh < 5f) return
+        spokenAt = now
+        madinaSay(listOf("Tezlik cheklovi") + numWords(l))
+    }
+
+    private fun onEdu(kind: String) {
+        if (!eduWarnOn()) return
+        Diag.log("Ogohlantirish: oldinda " + if (kind == "school") "maktab" else "bog'cha")
+        madinaSay(listOf(if (kind == "school") "Oldinda maktab bor. Ehtiyot bo'ling!" else "Oldinda bog'cha bor. Ehtiyot bo'ling!"))
     }
 
     /** Spidometr ostida hudud: "🏙 Shahar · 60" (avto rejimda, GPS ishlayotganda). */
@@ -3281,6 +3312,7 @@ class DashActivity : Activity() {
             gaugeBig.setSpeed(if (kmh < 2f) 0f else kmh)
             lmap?.onLocation(location)
             if (speedLimitSetting() == -1) SpeedZone.onLocation(location)
+            EduAlert.check(location) { onEdu(it) }
             checkSpeed(kmh)
             // Masofa va tezlik statistikasi faqat mashina Bluetooth'iga ulanganda hisoblanadi
             if (carConnected()) {
@@ -3489,6 +3521,14 @@ class DashActivity : Activity() {
 
     /** Faqat yoqilgan bo'lsa va mashina Bluetooth'i ulangan paytda tinglaydi. */
     private val createdAt = android.os.SystemClock.uptimeMillis()
+
+    /** Madina modeli yo'q bo'lsa — internet borida yuklab olinadi; bo'lmasa 2 daqiqadan keyin yana urinadi. */
+    private val modelRetry: Runnable = Runnable {
+        if (isFinishing || !voiceOn() || ModelStore.ready(this) != null) return@Runnable
+        ModelStore.ensure(this) { dir ->
+            if (dir != null) updateVoice() else handler.postDelayed(modelRetry, 120_000)
+        }
+    }
     private val voiceLater = Runnable { if (!isFinishing) updateVoice() }
 
     private fun updateVoice() {
@@ -3503,9 +3543,12 @@ class DashActivity : Activity() {
                 return
             }
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                Diag.log("Madina: mikrofon ruxsati yo'q")
                 if (!prefs().getBoolean("asked_mic", false)) {
                     prefs().edit().putBoolean("asked_mic", true).apply()
                     requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 93)
+                } else {
+                    Toast.makeText(this, "🎙 Madina uchun mikrofon ruxsati kerak: Ruxsatlar → Mikrofon → Ruxsat berish", Toast.LENGTH_LONG).show()
                 }
                 return
             }
@@ -3523,8 +3566,26 @@ class DashActivity : Activity() {
         val on = !voiceOn()
         prefs().edit().putBoolean("voice_on", on).apply()
         if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 93)
+            if (shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) || !prefs().getBoolean("asked_mic", false)) {
+                prefs().edit().putBoolean("asked_mic", true).apply()
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 93)
+            } else {
+                // Ruxsat butunlay rad etilgan — ilova sozlamalarini ochamiz
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) { }
+                Toast.makeText(this, "🎙 Ruxsatlar → Mikrofon → «Ruxsat berish»ni tanlang", Toast.LENGTH_LONG).show()
+            }
         }
+        if (on) {
+            if (ModelStore.ready(this) == null) {
+                Toast.makeText(this, "🎙 Madina uchun nutq modeli yuklanmoqda (bir marta, ~50 MB)…", Toast.LENGTH_LONG).show()
+                handler.removeCallbacks(modelRetry)
+                handler.post(modelRetry)
+            }
+            handler.postDelayed({ updateVoice() }, 800)
+        } else handler.postDelayed({ updateVoice() }, 300)
         handler.postDelayed({ buildDock() }, 600)
         Toast.makeText(
             this,

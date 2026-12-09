@@ -12,6 +12,7 @@ import java.util.zip.ZipInputStream
  */
 object ModelStore {
     @Volatile private var busy = false
+    private val waiters = ArrayList<(File?) -> Unit>()
     private val main = Handler(Looper.getMainLooper())
 
     private fun ok(dir: File?) = dir != null && File(dir, "am/final.mdl").exists() && File(dir, "conf/mfcc.conf").exists()
@@ -30,7 +31,9 @@ object ModelStore {
     /** Fon oqimida yuklab, ochib beradi. Natija asosiy oqimda: papka yoki null (internet yo'q). */
     fun ensure(ctx: Context, cb: (File?) -> Unit) {
         ready(ctx)?.let { cb(it); return }
-        if (busy) { cb(null); return }
+        // Yuklash allaqachon ketayotgan bo'lsa — tugashini kutamiz (darhol "yo'q" demaymiz)
+        synchronized(waiters) { waiters.add(cb) }
+        if (busy) return
         busy = true
         val app = ctx.applicationContext
         Thread({
@@ -65,7 +68,10 @@ object ModelStore {
                 Diag.log("Madina: model yuklanmadi: $e")
             }
             busy = false
-            main.post { cb(res) }
+            main.post {
+                val list = synchronized(waiters) { ArrayList(waiters).also { waiters.clear() } }
+                list.forEach { it(res) }
+            }
         }, "model-load").start()
     }
 }

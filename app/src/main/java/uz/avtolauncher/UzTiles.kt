@@ -20,6 +20,8 @@ object UzTiles {
     private val main = Handler(Looper.getMainLooper())
 
     /** Yuklab olish holati (0..100), -1 — yuklanmayapti. Xarita oynasida ko'rsatiladi. */
+    private const val MAP_SCHEMA = 2
+
     @Volatile var progress = -1
         private set
     var onProgress: ((Int) -> Unit)? = null
@@ -82,14 +84,19 @@ object UzTiles {
     private fun checkUpdate(app: Context, out: File, fresh: File) {
         val prefs = app.getSharedPreferences("map", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("checked", 0) < 7L * 86400_000) return
+        // Xaritaga yangi qatlam qo'shilgan (maktab/bog'cha) — kutmasdan tekshiriladi
+        val newSchema = prefs.getInt("schema", 1) < MAP_SCHEMA
+        if (!newSchema && now - prefs.getLong("checked", 0) < 7L * 86400_000) return
         try {
             val remote = Dl.remoteSize(Dl.MAP_URL)
             if (remote <= 0) return
             prefs.edit().putLong("checked", now).apply()
-            if (remote != out.length() && Dl.fetch(Dl.MAP_URL, fresh) { }) {
-                Diag.log("Xarita: yangi versiya yuklandi — keyingi ochilishda ishlatiladi")
-            }
+            if (remote != out.length()) {
+                if (Dl.fetch(Dl.MAP_URL, fresh) { }) {
+                    prefs.edit().putInt("schema", MAP_SCHEMA).apply()
+                    Diag.log("Xarita: yangi versiya yuklandi — keyingi ochilishda ishlatiladi")
+                }
+            } else prefs.edit().putInt("schema", MAP_SCHEMA).apply()
         } catch (e: Exception) { }
     }
 
