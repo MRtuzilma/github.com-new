@@ -476,6 +476,7 @@ class DashActivity : Activity() {
         dashControls = VideoControls(this, { web }, YT_PREV_JS, YT_NEXT_JS, YT_PLAY_JS, YT_PAUSE_JS).also {
             it.visibility = View.GONE
             it.onShown = { shown -> if (shown) showVideoButtons() }
+            it.onShrink = { backToNormal() }
             videoClip.addView(it, VideoControls.lp())
         }
         fullHolder = findViewById(R.id.fullHolder)
@@ -830,7 +831,9 @@ class DashActivity : Activity() {
     private val smallCtl = object : Runnable {
         override fun run() {
             updateSmallControls()
-            handler.postDelayed(this, 1500)
+            // Video sahifasida panel video bilan birga siljisin — tez-tez tekshiriladi
+            val fast = expandStage == 0 && !webAway && dashControls?.visibility == View.VISIBLE
+            handler.postDelayed(this, if (fast) 350L else 1500L)
         }
     }
 
@@ -848,9 +851,11 @@ class DashActivity : Activity() {
         if (!::web.isInitialized) return
         if (expandStage != 0 || webAway) {
             c.allowSheet = true
+            c.compact = false
             ctlFull()
             return
         }
+        c.compact = true
         val u = web.url ?: ""
         val watch = u.contains("/watch") || u.contains("/shorts/") || u.contains("/live")
         if (!watch) {
@@ -1242,7 +1247,9 @@ class DashActivity : Activity() {
             "🔧  Texnik xizmat daftarchasi",
             "🎵  YouTube fon rejimi: " + (if (bgPlayEnabled()) "yoqiq" else "o'chiq"),
             "🩺  Diagnostika (xatolarni ko'rish)",
-            "☀️  Yorqinlik: " + brightnessLabel()
+            "☀️  Yorqinlik: " + brightnessLabel(),
+            "🎙  Madina ovozli yordamchi: " + (if (voiceOn()) "yoqiq" else "o'chiq"),
+            "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}"
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Sozlamalar")
@@ -1283,6 +1290,8 @@ class DashActivity : Activity() {
                     7 -> Slots.open(this, Slots.SERVICE)
                     9 -> showDiag()
                     10 -> pickBrightnessMode()
+                    11 -> toggleVoice()
+                    12 -> editZoneLimits()
                     8 -> {
                         val on = !bgPlayEnabled()
                         prefs().edit().putBoolean("bg_play", on).apply()

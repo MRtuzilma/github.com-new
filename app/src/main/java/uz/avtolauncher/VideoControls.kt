@@ -51,6 +51,28 @@ class VideoControls(
     private var dragging = false
     private var active = false
     private var centerRow: View? = null
+    private var rew: View? = null
+    private var fwd: View? = null
+    private var shrinkBtn: ImageButton? = null
+
+    /** Kichik oyna: faqat ⏮ ⏯ ⏭ (±10 s tugmalari sig'maydi), kichraytirish tugmasi yo'q. */
+    var compact = false
+        set(v) {
+            if (field == v) return
+            field = v
+            rew?.visibility = if (v) View.GONE else View.VISIBLE
+            fwd?.visibility = if (v) View.GONE else View.VISIBLE
+            updateShrink()
+            requestLayout()
+        }
+
+    /** Kattalashtirilgan videoni kichraytirish (bo'lsa — tepada chap burchakda tugma chiqadi). */
+    var onShrink: (() -> Unit)? = null
+        set(v) { field = v; updateShrink() }
+
+    private fun updateShrink() {
+        shrinkBtn?.visibility = if (onShrink != null && !compact) View.VISIBLE else View.GONE
+    }
 
     /** Kichik oynada: keyingi videolar ro'yxati (pastdan tortish) ishlatilmaydi. */
     var allowSheet = true
@@ -127,8 +149,8 @@ class VideoControls(
                 bump()
             }
         }
-        val rew = skip(true)
-        val fwd = skip(false)
+        rew = skip(true)
+        fwd = skip(false)
         row.addView(prev, LinearLayout.LayoutParams(small, small).apply { marginEnd = dp(26) })
         row.addView(rew, LinearLayout.LayoutParams(small, small).apply { marginEnd = dp(26) })
         row.addView(btnPlay, LinearLayout.LayoutParams(big, big))
@@ -136,6 +158,23 @@ class VideoControls(
         row.addView(next, LinearLayout.LayoutParams(small, small).apply { marginStart = dp(26) })
         centerRow = row
         panel.addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+
+        // Kichraytirish tugmasi (chap yuqorida)
+        shrinkBtn = ImageButton(ctx).apply {
+            setImageResource(R.drawable.ic_fs_exit)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x66000000)
+                setStroke(dp(1), 0x40FFFFFF)
+            }
+            visibility = View.GONE
+            setOnClickListener { onShrink?.invoke() }
+        }
+        panel.addView(shrinkBtn, LayoutParams(dp(52), dp(52), Gravity.START or Gravity.TOP).apply {
+            setMargins(dp(14), dp(14), 0, 0)
+        })
 
         // Pastki qator: vaqt — surish chizig'i — davomiylik
         val bottom = LinearLayout(ctx).apply {
@@ -151,8 +190,27 @@ class VideoControls(
         timeNow.text = "0:00"
         timeAll.text = "0:00"
         seek.max = 1000
-        seek.progressDrawable?.setTint(0xFFFF2D2D.toInt())
-        seek.thumb?.setTint(0xFFFF2D2D.toInt())
+        // YouTube'dagidek ingichka chiziq: kulrang fon, qizil o'tilgan qism, qizil dumaloq
+        run {
+            val inset = dp(18)
+            fun bar(c: Int) = GradientDrawable().apply { setColor(c); cornerRadius = dp(2).toFloat() }
+            val bg = android.graphics.drawable.InsetDrawable(bar(0x66FFFFFF), 0, inset, 0, inset)
+            val buf = android.graphics.drawable.InsetDrawable(
+                android.graphics.drawable.ClipDrawable(bar(0x99FFFFFF.toInt()), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL), 0, inset, 0, inset)
+            val prog = android.graphics.drawable.InsetDrawable(
+                android.graphics.drawable.ClipDrawable(bar(0xFFFF0033.toInt()), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL), 0, inset, 0, inset)
+            val ld = android.graphics.drawable.LayerDrawable(arrayOf<android.graphics.drawable.Drawable>(bg, buf, prog))
+            ld.setId(0, android.R.id.background)
+            ld.setId(1, android.R.id.secondaryProgress)
+            ld.setId(2, android.R.id.progress)
+            seek.progressDrawable = ld
+            seek.thumb = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFFFF0033.toInt())
+                setSize(dp(14), dp(14))
+            }
+            seek.splitTrack = false
+        }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
                 if (fromUser && duration > 0) timeNow.text = fmt(duration * p / 1000.0)

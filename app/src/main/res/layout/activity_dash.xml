@@ -324,10 +324,10 @@
                             android:layout_height="44dp"
                             android:layout_gravity="top|end"
                             android:layout_margin="6dp"
-                            android:contentDescription="theme"
+                            android:contentDescription="settings"
                             android:padding="13dp"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/ic_palette" />
+                            android:src="@drawable/ic_settings" />
                     </FrameLayout>
                 </LinearLayout>
 
