@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avto Launcher — kod generatori</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: #12161f; color: #e6edf3; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .card { width: min(440px, 92vw); background: #1b2230; border: 1px solid #2c3647; border-radius: 20px; padding: 28px; box-sizing: border-box; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.sub { margin: 0 0 22px; color: #90a4ae; font-size: 14px; line-height: 1.45; }
+  label { display: block; font-size: 13px; color: #90a4ae; margin: 14px 0 6px; }
+  input, select { width: 100%; box-sizing: border-box; font-size: 22px; padding: 12px 14px; border-radius: 12px;
+                  border: 1px solid #37474f; background: #12161f; color: #fff; }
+  #letters { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-weight: 700; font-size: 30px; }
+  .out { margin-top: 24px; text-align: center; background: #12161f; border-radius: 16px; padding: 18px; }
+  .code { font-size: 46px; font-weight: 800; color: #4fc3f7; letter-spacing: 0.05em; font-variant-numeric: tabular-nums; }
+  .note { color: #90a4ae; font-size: 14px; margin-top: 6px; }
+  .err { color: #ef5350; }
+  button { margin-top: 12px; font-size: 16px; padding: 10px 18px; border-radius: 10px; border: 0; background: #1e88e5; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🔑 Avto Launcher — kod generatori</h1>
+  <p class="sub">Xaridor planshetida ko'rsatilgan ikki harfni kiriting va muddatni tanlang. Chiqqan kodni xaridorga ayting.<br>Muddatli kod shu oyda berilgan deb hisoblanadi.</p>
+  <label for="letters">Planshet harflari</label>
+  <input id="letters" maxlength="2" autocomplete="off" placeholder="AK">
+  <label for="years">Muddat</label>
+  <select id="years">
+    <option value="0">Muddatsiz (cheksiz)</option>
+    <option value="1">1 yil</option>
+    <option value="2">2 yil</option>
+    <option value="3">3 yil</option>
+    <option value="4">4 yil</option>
+    <option value="5">5 yil</option>
+  </select>
+  <div class="out">
+    <div class="code" id="code">—</div>
+    <div class="note" id="note">Harflarni kiriting</div>
+    <button id="copy" type="button">Nusxa olish</button>
+  </div>
+</div>
+<script>
+  const SECRET = "AvtoLauncher|MRT|2026|kod";
+  const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  function fnv(s) {
+    const b = new TextEncoder().encode(s);
+    let h = 0x811c9dc5;
+    for (const x of b) { h ^= x; h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function monthIndex(d) { return (d.getUTCFullYear() - 2026) * 12 + d.getUTCMonth(); }
+  function code(letters, years, month) {
+    const v = fnv(SECRET + "|" + letters.toUpperCase() + "|" + years + "|" + (years === 0 ? 0 : month)) % 10000;
+    const s = String(v).padStart(4, "0");
+    return s.slice(0, 2) + "-" + s.slice(2);
+  }
+  const $ = (id) => document.getElementById(id);
+  function update() {
+    const L = $("letters").value.toUpperCase().replace(/[^A-Z]/g, "");
+    $("letters").value = L;
+    const y = parseInt($("years").value, 10);
+    if (L.length !== 2 || [...L].some(ch => !ABC.includes(ch))) {
+      $("code").textContent = "—";
+      $("note").textContent = L.length === 2 ? "Bunday harf bo'lmaydi (I va O ishlatilmaydi)" : "Harflarni kiriting";
+      $("note").className = "note" + (L.length === 2 ? " err" : "");
+      return;
+    }
+    const now = new Date();
+    const c = code(L, y, monthIndex(now));
+    $("code").textContent = (y ? y + "." : "") + c;
+    if (y) {
+      const end = new Date(Date.UTC(now.getUTCFullYear() + y, now.getUTCMonth() + 1, 1));
+      $("note").textContent = "Amal qiladi: " + end.toLocaleDateString("uz-UZ") + " gacha";
+    } else {
+      $("note").textContent = "Muddatsiz — qayta o'rnatilganda ham ishlaydi";
+    }
+    $("note").className = "note";
+  }
+  $("letters").addEventListener("input", update);
+  $("years").addEventListener("change", update);
+  $("copy").addEventListener("click", () => {
+    const t = $("code").textContent;
+    if (t !== "—" && navigator.clipboard) navigator.clipboard.writeText(t);
+  });
+  if (typeof module !== "undefined") module.exports = { code, fnv };
+</script>
+</body>
+</html>

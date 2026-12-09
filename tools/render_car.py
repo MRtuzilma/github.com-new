@@ -243,8 +243,8 @@ def build(brake, night):
 
     # Orqa chiroqlar (keng, gorizontal, burchakka o'raladi)
     lit = brake
-    tail_on = (1.0, 0.10, 0.08) if lit else ((0.75, 0.10, 0.10) if night else (0.62, 0.06, 0.07))
-    glow = np.array([1.0, 0.12, 0.08]) * (1.6 if lit else (0.7 if night else 0.0))
+    tail_on = (1.0, 0.32, 0.26) if lit else ((0.75, 0.10, 0.10) if night else (0.62, 0.06, 0.07))
+    glow = np.array([1.0, 0.10, 0.06]) * (4.5 if lit else (0.7 if night else 0.0))
     for side in (-1, 1):
         for k in range(12):
             t0 = k / 12; t1 = (k + 1) / 12
@@ -263,6 +263,12 @@ def build(brake, night):
             yb = -L2 * (1 - (abs(xb) / W2) ** 7) ** (1 / 7) - 0.006
             quad((xa, ya, 0.97), (xb, yb, 0.97), (xb, yb, 0.81), (xa, ya, 0.81),
                  tail_on, spec=0.6, glow=glow if glow.any() else None)
+    # Uchinchi (yuqori) stop chirog'i — orqa oyna tepasida
+    if lit:
+        for k in range(8):
+            xa = -0.32 + k * 0.08; xb = xa + 0.08
+            quad((xa, -0.84, 1.452), (xb, -0.84, 1.452), (xb, -0.90, 1.43), (xa, -0.90, 1.43),
+                 (1.0, 0.30, 0.25), spec=0.2, glow=np.array([1.0, 0.10, 0.06]) * 4.5)
     # Orqa raqam (oq) va qora bamper pastki qismi
     yb = -L2 - 0.008
     quad((-0.28, yb + 0.002, 0.68), (0.28, yb + 0.002, 0.68), (0.28, yb + 0.002, 0.52), (-0.28, yb + 0.002, 0.52), (0.15, 0.15, 0.16), spec=0.1)
@@ -375,7 +381,11 @@ def build(brake, night):
         eg = Image.fromarray((np.clip(e, 0, 1) * 255).astype(np.uint8), "RGB").resize((W, H), Image.LANCZOS)
         g1 = np.array(eg.filter(ImageFilter.GaussianBlur(6)), float) / 255.0
         g2 = np.array(eg.filter(ImageFilter.GaussianBlur(16)), float) / 255.0
-        g = np.clip(g1 * 1.4 + g2 * 1.1, 0, 1)
+        g3 = np.array(eg.filter(ImageFilter.GaussianBlur(30)), float) / 255.0
+        if brake:
+            g = np.clip(g1 * 3.0 + g2 * 2.6 + g3 * 2.2, 0, 1)
+        else:
+            g = np.clip(g1 * 1.4 + g2 * 1.1, 0, 1)
         alpha = np.clip(g.max(axis=2) * (1.0 if brake else 0.6), 0, 1)
         gl = np.zeros((H, W, 4), np.uint8)
         gl[..., :3] = (np.clip(g / np.maximum(g.max(axis=2, keepdims=True), 1e-6), 0, 1) * 255).astype(np.uint8)

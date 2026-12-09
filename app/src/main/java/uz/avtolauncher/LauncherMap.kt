@@ -273,6 +273,8 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
     private var carB = 0f
     private var anim: android.animation.ValueAnimator? = null
     private var prevKmh = -1f
+    private var lastFixAt = 0L
+    private var lastFrame = 0L
     private var prevTime = 0L
     private var brakeUntil = 0L
     private val brakeOff = Runnable { updateCar() }
@@ -372,6 +374,10 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
             duration = ms
             interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener { va ->
+                // Sekin planshetda ortiqcha yuk bo'lmasin: soniyasiga ~30 kadr
+                val fn = android.os.SystemClock.uptimeMillis()
+                if (fn - lastFrame < 30 && va.animatedFraction < 1f) return@addUpdateListener
+                lastFrame = fn
                 val t = va.animatedValue as Float
                 carLat = la0 + (l.latitude - la0) * t
                 carLon = lo0 + (l.longitude - lo0) * t
@@ -397,11 +403,11 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         val kmh = if (l.hasSpeed()) l.speed * 3.6f else 0f
         if (l.hasBearing() && kmh >= 5f) bearing = l.bearing
         loc = l
-        // Keskin sekinlashish (soniyasiga 5 km/soat dan ko'p) — stop chiroqlari yonadi
+        // Tormoz (soniyasiga 2,5 km/soat dan ko'p sekinlashish) — stop chiroqlari yonadi
         val now = android.os.SystemClock.uptimeMillis()
         if (prevKmh >= 0f && now > prevTime) {
             val dt = (now - prevTime) / 1000f
-            if (dt in 0.3f..3f && (prevKmh - kmh) / dt >= 5f && prevKmh >= 8f) {
+            if (dt in 0.3f..3f && (prevKmh - kmh) / dt >= 2.5f && prevKmh >= 5f) {
                 brakeUntil = now + 1800
                 handler.removeCallbacks(brakeOff)
                 handler.postDelayed(brakeOff, 1850)
@@ -419,8 +425,11 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
             carLat = l.latitude; carLon = l.longitude; carB = bearing
             return
         }
-        moveCar(l, 950)
-        if (following) moveCamera(950)
+        // Animatsiya keyingi nuqta kelguncha davom etadi — harakat uzluksiz va bir tekis
+        val gap = if (lastFixAt > 0) (now - lastFixAt).coerceIn(300L, 1500L) else 900L
+        lastFixAt = now
+        moveCar(l, gap)
+        if (following) moveCamera(gap.toInt())
     }
 
     private fun updateStatus() {
@@ -458,7 +467,7 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         try {
             val far = m.cameraPosition.target?.let { it.distanceTo(LatLng(l.latitude, l.longitude)) > 3000 } ?: true
             if (ms <= 0 || far) m.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
-            else m.easeCamera(CameraUpdateFactory.newCameraPosition(pos), ms)
+            else m.easeCamera(CameraUpdateFactory.newCameraPosition(pos), ms, false) // tekis (sekinlashmasdan)
         } catch (e: Exception) {
         }
     }

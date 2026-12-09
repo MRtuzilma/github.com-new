@@ -319,6 +319,18 @@
                             android:src="@drawable/ic_navigation" />
 
                         <ImageButton
+                            android:id="@+id/btnTaxi"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:layout_gravity="top|start"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginTop="58dp"
+                            android:contentDescription="taxi"
+                            android:padding="11dp"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_taxi" />
+
+                        <ImageButton
                             android:id="@+id/btnTheme"
                             android:layout_width="44dp"
                             android:layout_height="44dp"

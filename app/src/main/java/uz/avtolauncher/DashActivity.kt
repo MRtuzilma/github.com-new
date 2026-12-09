@@ -390,6 +390,7 @@ class DashActivity : Activity() {
     private lateinit var videoBtns: View
     private var tripMode = false
     private lateinit var btnNav: ImageButton
+    private lateinit var btnTaxi: ImageButton
     private lateinit var btnRestore: TextView
     private lateinit var btnRestoreNav: TextView
     private lateinit var restoreBar: View
@@ -544,6 +545,8 @@ class DashActivity : Activity() {
         btnBtTrip = findViewById(R.id.btnBtTrip)
         videoBtns = findViewById(R.id.videoBtns)
         btnNav = findViewById(R.id.btnNav)
+        btnTaxi = findViewById(R.id.btnTaxi)
+        btnTaxi.setOnClickListener { openTaxiAdjacent() }
         btnRestore = findViewById(R.id.btnRestore)
         btnRestoreNav = findViewById(R.id.btnRestoreNav)
         restoreBar = findViewById(R.id.restoreBar)
@@ -651,6 +654,7 @@ class DashActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        checkLicense()
         if (MainActivity.homePending) {
             MainActivity.homePending = false
             clockOverlay?.visibility = View.GONE
@@ -1162,6 +1166,8 @@ class DashActivity : Activity() {
         findViewById<CornerMaskView>(R.id.videoMask).setColor(pal.surface)
         btnNav.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
         btnNav.imageTintList = LauncherTheme.tint(pal.accent)
+        btnTaxi.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
+        btnTaxi.imageTintList = LauncherTheme.tint(0xFFFFC107.toInt())
         findViewById<ImageButton>(R.id.btnClock).apply {
             background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
             imageTintList = LauncherTheme.tint(pal.accent)
@@ -1249,6 +1255,7 @@ class DashActivity : Activity() {
             "🩺  Diagnostika (xatolarni ko'rish)",
             "☀️  Yorqinlik: " + brightnessLabel(),
             "🎙  Madina ovozli yordamchi: " + (if (voiceOn()) "yoqiq" else "o'chiq"),
+            "🔑  Litsenziya: " + licenseLabel(),
             "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}"
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -1291,7 +1298,8 @@ class DashActivity : Activity() {
                     9 -> showDiag()
                     10 -> pickBrightnessMode()
                     11 -> toggleVoice()
-                    12 -> editZoneLimits()
+                    12 -> showLicenseInfo()
+                    13 -> editZoneLimits()
                     8 -> {
                         val on = !bgPlayEnabled()
                         prefs().edit().putBoolean("bg_play", on).apply()
@@ -3163,6 +3171,43 @@ class DashActivity : Activity() {
         }
     }
 
+    /** Taksi haydovchilari uchun: Yandex Pro (Таксометр) Navigator o'rnida — ekranning yonida ochiladi. */
+    private fun openTaxiAdjacent() {
+        val pkg = listOf("ru.yandex.taximeter", "ru.yandex.taxi", "com.yandex.taxi")
+            .firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+        if (pkg == null) {
+            Toast.makeText(this, "Yandex Pro (taksi haydovchilari ilovasi) o'rnatilmagan", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=ru.yandex.taximeter"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) { }
+            return
+        }
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        if (Build.VERSION.SDK_INT >= 32 || inMultiWindow) {
+            i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK)
+            waitingForSplit = !inMultiWindow
+            try { startActivity(i) } catch (e: Exception) { waitingForSplit = false }
+        } else {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { startActivity(i) } catch (e: Exception) { }
+        }
+    }
+
+    private fun licenseLabel(): String {
+        val u = License.until(this) ?: return if (License.valid(this)) "muddatsiz" else "faollashtirilmagan"
+        return java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.US).format(java.util.Date(u)) + " gacha"
+    }
+
+    private fun showLicenseInfo() {
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("🔑 Litsenziya")
+            .setMessage("Planshet harflari: ${License.letters(this)}\nHolati: ${licenseLabel()}")
+            .setPositiveButton("Yangi kod kiritish") { _, _ -> startActivity(Intent(this, LicenseActivity::class.java).putExtra("manual", true)) }
+            .setNegativeButton("Yopish", null)
+            .show()
+    }
+
     private fun showSplitHelp() {
         prefs().edit().putBoolean("help_shown", true).apply()
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -3197,6 +3242,23 @@ class DashActivity : Activity() {
         }
     }
 
+    private var lastGpsWall = -100_000L
+
+    /** Faollashtirilmagan yoki muddati tugagan bo'lsa — kod oynasi. Tugashiga 7 kun qolsa — eslatma. */
+    private fun checkLicense() {
+        if (!License.valid(this)) {
+            try { startActivity(Intent(this, LicenseActivity::class.java)) } catch (e: Exception) { }
+            return
+        }
+        val until = License.until(this) ?: return
+        val days = ((until - License.now(this)) / 86_400_000L).toInt()
+        val today = License.monthIndex(System.currentTimeMillis()) * 40 + java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH)
+        if (days in 0..6 && prefs().getInt("lic_warned", -1) != today) {
+            prefs().edit().putInt("lic_warned", today).apply()
+            Toast.makeText(this, "🔑 Litsenziya $days kundan keyin tugaydi. Yangi kod uchun sotuvchiga murojaat qiling.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             // Zaxira manbadan faqat GPS ma'lumotlari (tarmoq joylashuvida tezlik yo'q)
@@ -3204,9 +3266,14 @@ class DashActivity : Activity() {
             val ok = prov == LocationManager.GPS_PROVIDER ||
                 (prov == "fused" && location.hasAccuracy() && location.accuracy <= 30f)
             if (!ok) return
+            // GPS'ning o'zi ishlab turgan bo'lsa — Google'ning nuqtalari olinmaydi (ikki manba aralashib, mashina sakramasin)
+            val nowWall = android.os.SystemClock.elapsedRealtime()
+            if (prov == LocationManager.GPS_PROVIDER) lastGpsWall = nowWall
+            else if (nowWall - lastGpsWall < 3000) return
             // Bir xil nuqta ikki manbadan kelsa — bittasini olamiz
             lastLocation?.let { if (it.time == location.time) return }
             gpsRetries = 0
+            if (prov == LocationManager.GPS_PROVIDER) License.seeTime(applicationContext, location.time)
             val firstFix = lastLocation == null
             lastLocation = location
             val kmh = if (location.hasSpeed()) location.speed * 3.6f else 0f
