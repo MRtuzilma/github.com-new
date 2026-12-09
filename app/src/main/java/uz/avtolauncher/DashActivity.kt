@@ -409,7 +409,10 @@ class DashActivity : Activity() {
 
     private fun updateMapRun() {
         val m = lmap ?: return
-        if (uiStarted && mapCard?.visibility == View.VISIBLE) m.resume() else m.pause()
+        if (uiStarted && mapCard?.visibility == View.VISIBLE) {
+            m.resume()
+            lastLocation?.let { m.onLocation(it) }
+        } else m.pause()
     }
 
     private fun setupMap() {
@@ -3182,6 +3185,10 @@ class DashActivity : Activity() {
                     showGpsDisabled()
                     return
                 }
+                // Oxirgi ma'lum joy — xarita darhol shu yerni ko'rsatsin
+                if (lastLocation == null) try {
+                    lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { lmap?.onLocation(it) }
+                } catch (e: Exception) { }
                 gpsHint.setText(R.string.gps_wait)
                 gpsHint.setOnClickListener(null)
                 handler.removeCallbacks(gpsRevive)

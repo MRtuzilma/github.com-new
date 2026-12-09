@@ -62,6 +62,8 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
     private var bearing = 0f
     private var lastZoom = 16.0
     private var started = false
+    private var gotFix = false
+    private val status: TextView
     private var created = false
     private val density = resources.displayMetrics.density
 
@@ -82,6 +84,16 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         addView(mask, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         val d = density
+        status = TextView(ctx).apply {
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), (8 * density).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 40 * density
+                setColor(0xCC1F2937.toInt())
+            }
+            text = "Xarita tayyorlanmoqda…"
+        }
         limitSign = TextView(ctx).apply {
             textSize = 20f
             gravity = Gravity.CENTER
@@ -113,6 +125,14 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
             val m = (16 * d).toInt(); setMargins(m, m, m, m)
         })
 
+        addView(status, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply {
+            bottomMargin = (18 * density).toInt()
+        })
+        mapView.addOnDidFailLoadingMapListener { msg ->
+            Diag.log("Xarita yuklanmadi: $msg")
+            status.text = "Xarita yuklanmadi"
+            status.visibility = View.VISIBLE
+        }
         mapView.onCreate(null)
         created = true
         mapView.getMapAsync { m ->
@@ -198,7 +218,9 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
                         )
                     )
                 )
-                updateCar()
+                Diag.log("Xarita: uslub yuklandi" + (if (dark) " (tungi)" else ""))
+                updateStatus()
+                loc?.let { moveCar(it, 0); if (following) moveCamera(0) }
             } catch (e: Exception) {
                 Diag.log("Xarita: mashina belgisi qo'shilmadi: $e")
             }
@@ -286,12 +308,28 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         }
         prevKmh = kmh
         prevTime = now
+        if (!gotFix) {
+            gotFix = true
+            Diag.log("Xarita: GPS joylashuv keldi ${"%.4f".format(l.latitude)}, ${"%.4f".format(l.longitude)}")
+            updateStatus()
+            if (started && following) { moveCar(l, 0); moveCamera(0); return }
+        }
         if (!started || visibility != View.VISIBLE) {
             carLat = l.latitude; carLon = l.longitude; carB = bearing
             return
         }
         moveCar(l, 950)
         if (following) moveCamera(950)
+    }
+
+    private fun updateStatus() {
+        val txt = when {
+            style == null -> "Xarita tayyorlanmoqda…"
+            !gotFix -> "GPS signali kutilmoqda…"
+            else -> null
+        }
+        status.text = txt ?: ""
+        status.visibility = if (txt == null) View.GONE else View.VISIBLE
     }
 
     private fun moveCamera(ms: Int) {
@@ -314,7 +352,9 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
             .padding(0.0, h * 0.42, 0.0, 0.0) // mashina pastroqda — oldindagi yo'l ko'proq ko'rinadi
             .build()
         try {
-            m.easeCamera(CameraUpdateFactory.newCameraPosition(pos), ms)
+            val far = m.cameraPosition.target?.let { it.distanceTo(LatLng(l.latitude, l.longitude)) > 3000 } ?: true
+            if (ms <= 0 || far) m.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
+            else m.easeCamera(CameraUpdateFactory.newCameraPosition(pos), ms)
         } catch (e: Exception) {
         }
     }
