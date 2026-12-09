@@ -3261,7 +3261,7 @@ class DashActivity : Activity() {
     }
 
     /** GPS uzoq vaqt jim bo'lsa — kuzatuvchini qaytadan ulaymiz (planshet GPS'i "qotib" qolganda). */
-    private val gpsRevive = Runnable {
+    private val gpsRevive: Runnable = Runnable {
         if (isFinishing) return@Runnable
         // Diqqat: hali birinchi joy topilmagan bo'lsa GPS'ni qayta yoqmaymiz — sovuq holatda chip
         // sun'iy yo'ldoshlarni topishi uchun bir necha daqiqa uzluksiz ishlashi kerak
