@@ -141,7 +141,9 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
                 isCompassEnabled = false
                 isLogoEnabled = false
                 isAttributionEnabled = false
-                isTiltGesturesEnabled = true
+                // Xaritani qo'lda burish/qiyalatish yo'q — yo'nalishni faqat mashina belgilaydi
+                isTiltGesturesEnabled = false
+                isRotateGesturesEnabled = false
             }
             m.setMinZoomPreference(5.0)
             m.setMaxZoomPreference(18.5)
@@ -207,10 +209,10 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
                         PropertyFactory.iconImage(E.get("img")),
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
-                        // Mashina xarita bilan birga buriladi, lekin doim ekranga qarab "turadi" (3D ko'rinish)
-                        PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                        // Mashina doim ekranda tik turadi (old tomoni yuqoriga) — faqat xarita aylanadi
+                        PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
                         PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
-                        PropertyFactory.iconRotate(E.get("b")),
+                        PropertyFactory.iconRotate(0f),
                         PropertyFactory.iconOffset(arrayOf(0f, -10.6f)),
                         PropertyFactory.iconSize(
                             E.interpolate(E.linear(), E.zoom(),
@@ -237,15 +239,23 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
     private var brakeUntil = 0L
     private val brakeOff = Runnable { updateCar() }
 
+    /** Quyosh botganmi (joylashuv bo'yicha; joy noma'lum bo'lsa — tungi rejimga qarab). */
+    private fun lightsOn(): Boolean {
+        val l = loc ?: return dark
+        return Sun.isNight(l.latitude, l.longitude, System.currentTimeMillis())
+    }
+
     private fun carImageName(): String {
         val br = android.os.SystemClock.uptimeMillis() < brakeUntil
+        val night = lightsOn()
         return when {
-            dark && br -> "car_night_brake"
-            dark -> "car_night"
+            night && br -> "car_night_brake"
+            night -> "car_night"
             br -> "car_brake"
             else -> "car"
         }
     }
+
 
     private fun updateCar() {
         if (carLat.isNaN()) return
@@ -554,5 +564,26 @@ object MapStyle {
             "layers" to layers
         )
         return style.toString()
+    }
+}
+
+/** Quyosh holati (NOAA soddalashtirilgan formulasi). */
+object Sun {
+    /** Quyosh ufqdan pastda (fuqarolik shom boshlangan) bo'lsa — true. */
+    fun isNight(lat: Double, lon: Double, ms: Long): Boolean = altitude(lat, lon, ms) < -0.833
+
+    fun altitude(lat: Double, lon: Double, ms: Long): Double {
+        val d = ms / 86400000.0 + 2440587.5 - 2451545.0 // J2000 dan beri kunlar
+        val g = Math.toRadians((357.529 + 0.98560028 * d) % 360)
+        val q = (280.459 + 0.98564736 * d) % 360
+        val l = Math.toRadians((q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) % 360)
+        val e = Math.toRadians(23.439 - 0.00000036 * d)
+        val ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l))
+        val dec = Math.asin(Math.sin(e) * Math.sin(l))
+        val gmst = (18.697374558 + 24.06570982441908 * d) % 24
+        val ha = Math.toRadians(((gmst * 15 + lon) % 360)) - ra
+        val la = Math.toRadians(lat)
+        val alt = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha))
+        return Math.toDegrees(alt)
     }
 }
