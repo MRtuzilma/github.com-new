@@ -145,6 +145,21 @@ class DashActivity : Activity() {
                 '{ pointer-events: none !important; }' +
                 'html.avto-clip.avto-watch #player-container-id, html.avto-clip.avto-watch .player-container,' +
                 'html.avto-clip.avto-watch ytm-player { pointer-events: auto !important; }' +
+                /* Kichik oynada (html.avto-small): YouTube'ning o'z tugmalari (o'tkazish/qaytarish) va aylanib turuvchi
+                   belgi ko'rinmaydi; videoga tegish uni pauza qilmaydi — boshqaruv launcher tugmalarida */
+                'html.avto-small .player-controls-content, html.avto-small .player-controls-background,' +
+                'html.avto-small .player-controls-top, html.avto-small .player-controls-bottom,' +
+                'html.avto-small .player-controls-middle, html.avto-small ytm-player-controls,' +
+                'html.avto-small .ytp-chrome-bottom, html.avto-small .ytp-chrome-top,' +
+                'html.avto-small .ytp-gradient-bottom, html.avto-small .ytp-gradient-top,' +
+                'html.avto-small .ytp-spinner, html.avto-small .ytp-spinner-container, html.avto-small #player ytm-spinner,' +
+                'html.avto-small ytm-player .spinner-container, html.avto-small .player-controls-spinner,' +
+                'html.avto-small .ytp-bezel, html.avto-small .ytp-doubletap-ui-legacy, html.avto-small .ytp-doubletap-ui,' +
+                'html.avto-small .ytm-autonav-bar, html.avto-small .ytp-unmute' +
+                '{ display: none !important; }' +
+                'html.avto-small.avto-watch #player-container-id, html.avto-small.avto-watch .player-container,' +
+                'html.avto-small.avto-watch ytm-player, html.avto-small.avto-watch #player,' +
+                'html.avto-small.avto-watch #movie_player, html.avto-small.avto-watch video { pointer-events: none !important; }' +
                 /* Yuqori panel yashirilganda (html.avto-hide) — faqat video ko'rinadi */
                 'html.avto-hide ytm-mobile-topbar-renderer, html.avto-hide header.mobile-topbar-header' +
                 '{ display: none !important; }' +
@@ -415,6 +430,13 @@ class DashActivity : Activity() {
         } else m.pause()
     }
 
+    private var mapFull = false
+
+    private fun toggleMapFull() {
+        mapFull = !mapFull
+        relayout()
+    }
+
     private fun setupMap() {
         val card = FrameLayout(this)
         val m = try { LauncherMap(this) } catch (e: Throwable) {
@@ -425,6 +447,7 @@ class DashActivity : Activity() {
         content.addView(card)
         mapCard = card
         lmap = m
+        m.onFullToggle = { toggleMapFull() }
     }
 
     private val inMultiWindow: Boolean get() = Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode
@@ -784,6 +807,7 @@ class DashActivity : Activity() {
             statOverlay.visibility == View.VISIBLE -> closeStat()
             customView != null -> hideCustomView()
             clockWindow != null || clockOverlay?.visibility == View.VISIBLE -> hideClockOverlay()
+            mapFull -> toggleMapFull()
             expanded || expandStage != 0 -> backToNormal()
             // Bosh ekranda "Orqaga" — YouTube sahifasi orqaga ketmaydi, katta soat ko'rsatiladi
             // (YouTube ichida orqaga qaytish uchun video ostidagi ◀ tugmasi bor)
@@ -1001,6 +1025,17 @@ class DashActivity : Activity() {
         mapCard?.let { mc ->
             val v = if (showMap) View.VISIBLE else View.GONE
             if (mc.visibility != v) { mc.visibility = v; updateMapRun() }
+        }
+        // Xarita butun ekranda: video va ma'lumot panellari yashiriladi
+        if (!showMap) mapFull = false
+        lmap?.setFull(mapFull)
+        if (mapFull) {
+            videoCard.visibility = View.GONE
+            infoSwipe.visibility = View.GONE
+            mapCard?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        } else {
+            videoCard.visibility = View.VISIBLE
+            infoSwipe.visibility = if (expanded) View.GONE else View.VISIBLE
         }
         val infoW = if (wide) (if (showMap) w / 3.45f else w / 2.3f) else w.toFloat()
         val infoH = (if (wide) h.toFloat() else h * 1.55f / 2.55f) - dp(96)
@@ -2528,9 +2563,10 @@ class DashActivity : Activity() {
     private fun applyClip() {
         if (!::web.isInitialized) return
         val clip = expandStage >= 1 || webAway || !wideLayout
+        val small = expandStage == 0 && !webAway
         web.evaluateJavascript(
-            if (clip) "document.documentElement.classList.add('avto-clip');"
-            else "document.documentElement.classList.remove('avto-clip');", null
+            "document.documentElement.classList.toggle('avto-clip', $clip);" +
+            "document.documentElement.classList.toggle('avto-small', $small);", null
         )
     }
 
@@ -3263,6 +3299,7 @@ class DashActivity : Activity() {
     private val voiceLater = Runnable { if (!isFinishing) updateVoice() }
 
     private fun updateVoice() {
+        lmap?.setBt(btState() == 2)
         val want = voiceOn() && !carAudioSurelyOff() && btState() == 2
         if (want && !VoiceService.running) {
             // Launcher ochilgandan keyin 8 soniya kutamiz — ochilish paytida ekran qotmasin

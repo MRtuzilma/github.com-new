@@ -11,12 +11,12 @@ android {
         applicationId = "uz.avtolauncher"
         minSdk = 23
         targetSdk = 34
-        versionCode = 72
+        versionCode = 73
         // Ovozli boshqaruv (Vosk) — faqat planshetlarda ishlatiladigan protsessor turlari (hajm kichikroq)
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
-        versionName = "8.3"
+        versionName = "8.4"
     }
 
     // Eski formatdagi xarita (uz_map.bin) faqat eski versiyalar internetdan yuklashi uchun omborda turadi —

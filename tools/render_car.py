@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 SS = 3                    # supersampling
-W, H = 300, 420           # natija o'lchami (px)
+W, H = 260, 260           # natija o'lchami (px)
 SCALE = 46.0              # 1 metr = 46 px
 ELEV = math.radians(32)   # kamera ko'tarilishi (90-58)
 CAM_R = 22.0              # kamera masofasi (perspektiva yengil)
@@ -72,13 +72,28 @@ def top_z(u, y):
     return max(z, d), part
 
 # ---------- Kamera ----------
-cosE, sinE = math.cos(ELEV), math.sin(ELEV)
-cam = np.array([0.0, -CAM_R * cosE, CAM_R * sinE])
-fwd = -cam / np.linalg.norm(cam)
-up = np.array([0.0, sinE, cosE])
-right = np.cross(fwd, up)
+ROT = 0.0   # mashina yo'nalishi ekranga nisbatan (soat mili bo'yicha, radian)
 
-CENTER_Z = 0.55
+def set_camera(elev_deg, rot_deg):
+    global cosE, sinE, cam, fwd, up, right, ROT
+    e = math.radians(max(elev_deg, 0.5))
+    if elev_deg >= 89.5:
+        e = math.radians(89.5)
+    cosE, sinE = math.cos(e), math.sin(e)
+    cam = np.array([0.0, -CAM_R * cosE, CAM_R * sinE])
+    fwd = -cam / np.linalg.norm(cam)
+    up = np.array([0.0, sinE, cosE])
+    right = np.cross(fwd, up)
+    ROT = math.radians(rot_deg)
+
+set_camera(32, 0)
+
+def rot(p):
+    x, y, z = p
+    c, s_ = math.cos(ROT), math.sin(ROT)
+    return (x * c + y * s_, -x * s_ + y * c, z)
+
+CENTER_Z = 0.0
 
 def project(p):
     v = np.asarray(p, float) - cam - np.array([0, 0, CENTER_Z])
@@ -96,6 +111,7 @@ zbuf = np.full((H * SS, W * SS), np.inf)
 emis = np.zeros((H * SS, W * SS, 3), float)   # yonayotgan chiroqlar (glow uchun)
 
 def tri(p0, p1, p2, color, n=None, spec=0.25, glow=None, alpha=1.0):
+    p0, p1, p2 = rot(p0), rot(p1), rot(p2)
     a, b, c = project(p0), project(p1), project(p2)
     if n is None:
         n = np.cross(np.subtract(p1, p0), np.subtract(p2, p0))
@@ -268,6 +284,30 @@ def build(brake, night):
         yb2 = -L2 * (1 - (abs(xb) / W2) ** 7) ** (1 / 7) - 0.007
         quad((xa, ya, 0.90), (xb, yb2, 0.90), (xb, yb2, 0.875), (xa, ya, 0.875), CHROME, spec=1.0)
 
+    # Old tomoni: faralar, panjara, pastki havo olgich
+    def fy(x, off):
+        return L2 * (1 - (abs(x) / W2) ** 7) ** (1 / 7) + off
+    head_col = (1.0, 0.98, 0.90) if night else (0.55, 0.62, 0.70)
+    head_glow = np.array([1.0, 0.95, 0.75]) * 1.2 if night else None
+    for side in (-1, 1):
+        xs = np.linspace(0.42, 0.83, 9)
+        for k in range(len(xs) - 1):
+            xa, xb = side * xs[k], side * xs[k + 1]
+            ta = 0.83 - 0.09 * (abs(xa) - 0.42) / 0.41
+            tb = 0.83 - 0.09 * (abs(xb) - 0.42) / 0.41
+            quad((xa, fy(xa, 0.006), ta), (xb, fy(xb, 0.006), tb), (xb, fy(xb, 0.006), tb - 0.11), (xa, fy(xa, 0.006), ta - 0.11),
+                 head_col, spec=0.9, glow=head_glow)
+    xs = np.linspace(-0.42, 0.42, 12)
+    for k in range(len(xs) - 1):
+        xa, xb = xs[k], xs[k + 1]
+        quad((xa, fy(xa, 0.007), 0.78), (xb, fy(xb, 0.007), 0.78), (xb, fy(xb, 0.007), 0.62), (xa, fy(xa, 0.007), 0.62), BLACK, spec=0.3)
+        quad((xa, fy(xa, 0.007), 0.72), (xb, fy(xb, 0.007), 0.72), (xb, fy(xb, 0.007), 0.70), (xa, fy(xa, 0.007), 0.70), CHROME, spec=1.0)
+    xs = np.linspace(-0.62, 0.62, 14)
+    for k in range(len(xs) - 1):
+        xa, xb = xs[k], xs[k + 1]
+        quad((xa, fy(xa, 0.008), 0.47), (xb, fy(xb, 0.008), 0.47), (xb, fy(xb, 0.008), 0.37), (xa, fy(xa, 0.008), 0.37), BLACK, spec=0.1)
+    quad((-0.26, fy(0, 0.009), 0.585), (0.26, fy(0, 0.009), 0.585), (0.26, fy(0, 0.009), 0.495), (-0.26, fy(0, 0.009), 0.495), (0.97, 0.97, 0.97), spec=0.1)
+
     # Ko'zgular
     for side in (-1, 1):
         x0 = side * 0.86; x1 = side * 1.02
@@ -299,7 +339,7 @@ def build(brake, night):
     pts = []
     for k in range(60):
         a = 2 * math.pi * k / 60
-        pts.append(project((math.cos(a) * 1.0, math.sin(a) * 2.45, 0.0)))
+        pts.append(project(rot((math.cos(a) * 1.0, math.sin(a) * 2.45, 0.0))))
     from PIL import ImageDraw
     dr = ImageDraw.Draw(sh)
     dr.polygon([(p[0], p[1]) for p in pts], fill=150)
@@ -308,7 +348,7 @@ def build(brake, night):
     shadow.putalpha(sh)
     base = Image.alpha_composite(base, shadow)
 
-    if night:
+    if False:  # faralar nuri endi xaritada alohida qatlam
         # Old faralar nuri — yo'lga tushgan yorug'lik
         beam = Image.new("L", (W * SS, H * SS), 0)
         bd = ImageDraw.Draw(beam)
@@ -343,10 +383,53 @@ def build(brake, night):
         base = Image.alpha_composite(base, Image.fromarray(gl, "RGBA"))
     return base
 
+def beam_image(path):
+    """Faralar nuri — tepadan ko'rinish (xarita ustida yotadi). Pastki markaz = mashina markazi."""
+    from PIL import ImageDraw
+    ppm = 40.0       # px / metr (@2x)
+    car_half = 2.25
+    length = 10.0
+    w = int(5.0 * ppm); h = int((car_half + length) * ppm)
+    im = Image.new("L", (w * 2, h * 2), 0)
+    d = ImageDraw.Draw(im)
+    def P(x, y):  # metr -> px (y oldinga)
+        return (w + x * ppm * 2 / 1, (h - (y + 0) * ppm) * 2)
+    for side in (-1, 1):
+        poly = [P(side * 0.72, car_half), P(side * 0.35, car_half),
+                P(side * 0.15, car_half + length), P(side * 2.4, car_half + length)]
+        d.polygon(poly, fill=255)
+    im = im.resize((w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(7))
+    a = np.array(im, float) / 255.0
+    yy = np.linspace(0, 1, h)[:, None]           # 0 — uzoq, 1 — mashina oldi
+    fade = np.clip((yy * (car_half + length) - 0) / length, 0, 1) ** 0.8
+    a = np.clip(a * fade * 0.7, 0, 1)
+    out = np.zeros((h, w, 4), np.uint8)
+    out[..., 0] = 255; out[..., 1] = 244; out[..., 2] = 200
+    out[..., 3] = (a * 255).astype(np.uint8)
+    Image.fromarray(out, "RGBA").save(path, optimize=True)
+
+TILTS = [0, 20, 40, 58]          # xarita qiyaligi (MapLibre tilt)
+ANGLES = list(range(0, 360, 10))
+STATES = {"n": (False, False), "b": (True, False), "nn": (False, True), "nb": (True, True)}
+
+def job(args):
+    out, st, tilt, ang = args
+    br, ni = STATES[st]
+    set_camera(90 - tilt, ang)
+    build(br, ni).save(os.path.join(out, f"{st}_{tilt}_{ang}.png"), optimize=True)
+    return 1
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     os.makedirs(out, exist_ok=True)
-    for name, br, ni in [("car", False, False), ("car_brake", True, False),
-                         ("car_night", False, True), ("car_night_brake", True, True)]:
-        build(br, ni).save(os.path.join(out, name + ".png"), optimize=True)
-        print(name)
+    if len(sys.argv) > 2 and sys.argv[2] == "preview":
+        for st, t, a in [("n", 58, 0), ("n", 58, 40), ("n", 58, 90), ("n", 58, 180), ("b", 40, 220), ("nn", 20, 300), ("n", 0, 30)]:
+            job((out, st, t, a))
+        beam_image(os.path.join(out, "beam.png"))
+        sys.exit()
+    from multiprocessing import Pool
+    tasks = [(out, st, t, a) for st in STATES for t in TILTS for a in ANGLES]
+    with Pool() as p:
+        n = sum(p.map(job, tasks, chunksize=4))
+    beam_image(os.path.join(out, "beam.png"))
+    print(n, "rasm")

@@ -45,7 +45,7 @@ import org.maplibre.geojson.Point
 class LauncherMap(ctx: Context) : FrameLayout(ctx) {
 
     private companion object {
-        val CAR_IMAGES = arrayOf("car", "car_brake", "car_night", "car_night_brake")
+        val TILTS = intArrayOf(0, 20, 40, 58).toList()
     }
 
     private val mapView: MapView
@@ -63,6 +63,9 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
     private var lastZoom = 16.0
     private var started = false
     private var gotFix = false
+    private var btOn = false
+    private val fullBtn: TextView
+    var onFullToggle: (() -> Unit)? = null
     private val status: TextView
     private var created = false
     private val density = resources.displayMetrics.density
@@ -128,6 +131,20 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         addView(status, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply {
             bottomMargin = (18 * density).toInt()
         })
+        fullBtn = TextView(ctx).apply {
+            text = "⛶"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xCC1F2937.toInt())
+            }
+            setOnClickListener { onFullToggle?.invoke() }
+        }
+        addView(fullBtn, LayoutParams((54 * density).toInt(), (54 * density).toInt(), Gravity.START or Gravity.BOTTOM).apply {
+            val m = (16 * density).toInt(); setMargins(m, m, m, m)
+        })
         mapView.addOnDidFailLoadingMapListener { msg ->
             Diag.log("Xarita yuklanmadi: $msg")
             status.text = "Xarita yuklanmadi"
@@ -141,12 +158,13 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
                 isCompassEnabled = false
                 isLogoEnabled = false
                 isAttributionEnabled = false
-                // Xaritani qo'lda burish/qiyalatish yo'q — yo'nalishni faqat mashina belgilaydi
-                isTiltGesturesEnabled = false
-                isRotateGesturesEnabled = false
+                isTiltGesturesEnabled = true
+                isRotateGesturesEnabled = true
             }
             m.setMinZoomPreference(5.0)
             m.setMaxZoomPreference(18.5)
+            m.addOnCameraMoveListener { updateCarImage() }
+            m.addOnCameraIdleListener { updateCarImage() }
             m.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) follow(false)
             }
@@ -200,20 +218,38 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         m.setStyle(Style.Builder().fromJson(json)) { s ->
             style = s
             try {
-                for (n in CAR_IMAGES) carImage(n)?.let { s.addImage(n, it) }
+                curKey = null
+                carImage("beam")?.let { s.addImage("beam", it) }
                 s.addImage("radar", radarBitmap())
+                s.addSource(GeoJsonSource("beamsrc"))
+                // Faralar nuri — yer ustida yotadi va xarita bilan birga aylanadi
+                s.addLayer(
+                    SymbolLayer("beam", "beamsrc").withProperties(
+                        PropertyFactory.iconImage("beam"),
+                        PropertyFactory.iconAllowOverlap(true),
+                        PropertyFactory.iconIgnorePlacement(true),
+                        PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                        PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
+                        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                        PropertyFactory.iconRotate(E.get("b")),
+                        PropertyFactory.iconSize(
+                            E.interpolate(E.linear(), E.zoom(),
+                                E.stop(8, 0.40f), E.stop(13, 0.8f), E.stop(16, 1.1f), E.stop(18, 1.3f))
+                        )
+                    )
+                )
                 val src = GeoJsonSource("me")
                 s.addSource(src)
                 s.addLayer(
                     SymbolLayer("car", "me").withProperties(
-                        PropertyFactory.iconImage(E.get("img")),
+                        PropertyFactory.iconImage("car_cur"),
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
-                        // Mashina doim ekranda tik turadi (old tomoni yuqoriga) — faqat xarita aylanadi
+                        // 3D mashina: xarita qanday burilmasin, mos tomondan olingan rasm ko'rsatiladi —
+                        // mashina doim g'ildiraklari bilan yerda "turadi"
                         PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
                         PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
                         PropertyFactory.iconRotate(0f),
-                        PropertyFactory.iconOffset(arrayOf(0f, -10.6f)),
                         PropertyFactory.iconSize(
                             E.interpolate(E.linear(), E.zoom(),
                                 E.stop(8, 0.35f), E.stop(13, 0.7f), E.stop(16, 0.95f), E.stop(18, 1.15f))
@@ -245,25 +281,71 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
         return Sun.isNight(l.latitude, l.longitude, System.currentTimeMillis())
     }
 
+    /** Xarita butun ekranda bo'lsa — tugma "kichraytirish" ko'rinishida. */
+    fun setFull(on: Boolean) {
+        fullBtn.text = if (on) "✕" else "⛶"
+    }
+
+    /** Mashina Bluetooth'i ulangan (dvigatel ishlayapti) — to'xtab turganda stop chiroqlari yonadi. */
+    fun setBt(on: Boolean) {
+        if (btOn == on) return
+        btOn = on
+        curKey = null
+        updateCar()
+    }
+
     private fun carImageName(): String {
-        val br = android.os.SystemClock.uptimeMillis() < brakeUntil
+        val standing = btOn && gotFix && prevKmh in 0f..2f
+        val br = standing || android.os.SystemClock.uptimeMillis() < brakeUntil
         val night = lightsOn()
         return when {
-            night && br -> "car_night_brake"
-            night -> "car_night"
-            br -> "car_brake"
-            else -> "car"
+            night && br -> "nb"
+            night -> "nn"
+            br -> "b"
+            else -> "n"
         }
     }
 
 
+    private var curKey: String? = null
+    private val bmpCache = object : LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>?) = size > 48
+    }
+
+    /** Kamera burchagiga mos 3D rasmni tanlaydi (har 10° va 4 xil qiyalik). */
+    private fun updateCarImage() {
+        val s = style ?: return
+        val m = map ?: return
+        if (carLat.isNaN()) return
+        val cp = m.cameraPosition
+        var rel = (carB - cp.bearing.toFloat()) % 360f
+        if (rel < 0) rel += 360f
+        val ang = (Math.round(rel / 10f) * 10) % 360
+        val t = cp.tilt
+        val tilt = TILTS.minByOrNull { Math.abs(it - t) } ?: 58
+        val key = "${carImageName()}_${tilt}_$ang"
+        if (key == curKey) return
+        val bmp = bmpCache[key] ?: carImage(key)?.also { bmpCache[key] = it } ?: return
+        try {
+            s.addImage("car_cur", bmp)
+            curKey = key
+        } catch (e: Exception) { }
+    }
+
     private fun updateCar() {
         if (carLat.isNaN()) return
-        val src = style?.getSourceAs<GeoJsonSource>("me") ?: return
+        val s = style ?: return
+        val src = s.getSourceAs<GeoJsonSource>("me") ?: return
         val f = Feature.fromGeometry(Point.fromLngLat(carLon, carLat))
-        f.addNumberProperty("b", carB)
-        f.addStringProperty("img", carImageName())
         src.setGeoJson(f)
+        updateCarImage()
+        s.getSourceAs<GeoJsonSource>("beamsrc")?.let { b ->
+            if (lightsOn()) {
+                val bf = Feature.fromGeometry(Point.fromLngLat(carLon, carLat))
+                bf.addNumberProperty("b", carB)
+                b.setGeoJson(bf)
+            } else b.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
+        }
     }
 
     /** Mashinani yangi joyga silliq olib boradi (GPS soniyada bir marta keladi). */
