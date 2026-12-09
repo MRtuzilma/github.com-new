@@ -20,12 +20,32 @@ import java.util.concurrent.Executors
  */
 object SpeedZone {
 
-    enum class Zone(val limit: Int, val label: String) {
-        CITY(60, "🏙 Shahar"),
-        SETTLEMENT(70, "🏘 Aholi punkti"),
-        OPEN(90, "🌾 Aholisiz hudud"),
-        HIGHWAY(100, "🛣 Trassa")
+    enum class Zone(val defLimit: Int, val label: String, val title: String) {
+        CITY(60, "🏙 Shahar", "🏙 Shahar va tuman markazlari"),
+        SETTLEMENT(70, "🏘 Aholi punkti", "🏘 Qishloq / aholi punkti"),
+        OPEN(90, "🌾 Aholisiz hudud", "🌾 Aholi punktidan tashqari"),
+        HIGHWAY(100, "🛣 Trassa", "🛣 Trassa");
+
+        /** Foydalanuvchi sozlagan tezlik (sozlanmagan bo'lsa — standart). */
+        val limit: Int get() = prefs?.getInt("zone_limit_$name", defLimit) ?: defLimit
     }
+
+    @Volatile private var prefs: android.content.SharedPreferences? = null
+
+    fun setZoneLimit(z: Zone, v: Int) {
+        prefs?.edit()?.putInt("zone_limit_${z.name}", v)?.apply()
+    }
+
+    fun resetLimits() {
+        val e = prefs?.edit() ?: return
+        Zone.values().forEach { e.remove("zone_limit_${it.name}") }
+        e.remove("use_signs").apply()
+    }
+
+    /** Xaritadagi yo'l belgilaridagi tezlikni hisobga olish. */
+    var useSigns: Boolean
+        get() = prefs?.getBoolean("use_signs", true) ?: true
+        set(v) { prefs?.edit()?.putBoolean("use_signs", v)?.apply() }
 
     @Volatile var zone: Zone? = null
         private set
@@ -63,6 +83,7 @@ object SpeedZone {
 
     /** Xaritani fonda yuklash (avval yangilangan nusxa, bo'lmasa ilova ichidagisi). */
     fun init(ctx: Context) {
+        if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("launcher", Context.MODE_PRIVATE)
         if (places != null || loading) return
         loading = true
         val app = ctx.applicationContext
@@ -239,7 +260,7 @@ object SpeedZone {
         private set
 
     /** Hozirgi cheklov: yo'l belgisi bo'lsa — o'sha, aks holda hudud bo'yicha. */
-    val limit: Int? get() = signLimit ?: zone?.limit
+    val limit: Int? get() = (if (useSigns) signLimit else null) ?: zone?.limit
 
     private var pendingSign: Int? = null
 

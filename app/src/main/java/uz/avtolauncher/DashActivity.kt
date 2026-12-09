@@ -1289,7 +1289,7 @@ class DashActivity : Activity() {
         val values = intArrayOf(-1) + speedLimits
         val names = values.map {
             when (it) {
-                -1 -> "🗺 Avto (oflayn xarita): shahar 60 · aholi punkti 70 · aholisiz joy 90 · trassa 100"
+                -1 -> "🗺 Avto (xarita bo'yicha): shahar ${SpeedZone.Zone.CITY.limit} · aholi punkti ${SpeedZone.Zone.SETTLEMENT.limit} · aholisiz joy ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}"
                 0 -> "O'chiq"
                 else -> "$it km/soat"
             }
@@ -1302,6 +1302,60 @@ class DashActivity : Activity() {
                 applySpeedLimit()
                 d.dismiss()
             }
+            .setNeutralButton("⚙️ Tezliklarni sozlash") { _, _ -> editZoneLimits() }
+            .show()
+    }
+
+    /** Signal necha km/soat oshganda chalinadi. */
+    private fun warnMargin() = prefs().getInt("warn_margin", 2)
+
+    /** Hudud tezliklarini ilova ichida o'zgartirish. */
+    private fun editZoneLimits() {
+        val zones = SpeedZone.Zone.values()
+        val rows = zones.map { "${it.title}:  ${it.limit} km/soat" } + listOf(
+            "🚸 Yo'l belgilaridagi tezlik: " + (if (SpeedZone.useSigns) "hisobga olinadi" else "hisobga olinmaydi"),
+            "🔔 Signal: cheklovdan ${warnMargin()} km/soat oshganda",
+            "↩️ Standart holatga qaytarish (60 · 70 · 90 · 100)"
+        )
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Hudud tezliklari")
+            .setItems(rows.toTypedArray()) { _, i ->
+                when {
+                    i < zones.size -> {
+                        val z = zones[i]
+                        val opts = (20..130 step 10).toList()
+                        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle(z.title)
+                            .setSingleChoiceItems(opts.map { "$it km/soat" + if (it == z.defLimit) "  (standart)" else "" }.toTypedArray(),
+                                opts.indexOf(z.limit)) { d, k ->
+                                SpeedZone.setZoneLimit(z, opts[k])
+                                applySpeedLimit()
+                                d.dismiss()
+                                editZoneLimits()
+                            }.show()
+                    }
+                    i == zones.size -> {
+                        SpeedZone.useSigns = !SpeedZone.useSigns
+                        applySpeedLimit(); editZoneLimits()
+                    }
+                    i == zones.size + 1 -> {
+                        val opts = intArrayOf(0, 2, 5, 10, 15, 20)
+                        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle("Signal qachon chalinsin?")
+                            .setSingleChoiceItems(opts.map { if (it == 0) "Cheklovdan oshishi bilan" else "Cheklovdan $it km/soat oshganda" }.toTypedArray(),
+                                opts.indexOf(warnMargin())) { d, k ->
+                                prefs().edit().putInt("warn_margin", opts[k]).apply()
+                                d.dismiss(); editZoneLimits()
+                            }.show()
+                    }
+                    else -> {
+                        SpeedZone.resetLimits()
+                        prefs().edit().remove("warn_margin").apply()
+                        applySpeedLimit(); editZoneLimits()
+                    }
+                }
+            }
+            .setNegativeButton("Yopish", null)
             .show()
     }
 
@@ -1311,7 +1365,7 @@ class DashActivity : Activity() {
     /** Chegaradan oshganda: qisqa signal (har 15 soniyada ko'pi bilan bir marta) va spidometr qizaradi. */
     private fun checkSpeed(kmh: Float) {
         val limit = speedLimit()
-        if (limit <= 0 || kmh <= limit + 2) return
+        if (limit <= 0 || kmh <= limit + warnMargin()) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastWarn < 15_000) return
         lastWarn = now
