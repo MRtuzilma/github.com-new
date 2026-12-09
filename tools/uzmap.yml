@@ -245,3 +245,25 @@ layers:
     attributes:
     - key: maxspeed
       type: integer
+
+# Maktab va bog'chalar — 200 m qolganda ovozli ogohlantirish uchun
+- id: edu
+  features:
+  - source: osm
+    geometry: point
+    min_zoom: 13
+    include_when:
+      amenity: [ school, kindergarten ]
+    attributes:
+    - key: kind
+      tag_value: amenity
+    - key: name
+  - source: osm
+    geometry: polygon_point_on_surface
+    min_zoom: 13
+    include_when:
+      amenity: [ school, kindergarten ]
+    attributes:
+    - key: kind
+      tag_value: amenity
+    - key: name
