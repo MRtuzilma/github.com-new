@@ -150,6 +150,7 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
             status.text = "Xarita yuklanmadi"
             status.visibility = View.VISIBLE
         }
+        UzTiles.onProgress = { updateStatus() }
         mapView.onCreate(null)
         created = true
         mapView.getMapAsync { m ->
@@ -415,7 +416,10 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
     }
 
     private fun updateStatus() {
+        val pr = UzTiles.progress
         val txt = when {
+            style == null && pr >= 0 -> "O'zbekiston xaritasi yuklanmoqda… $pr%"
+            style == null && pr == -2 -> "Xarita uchun internet kerak (bir marta, ~70 MB)"
             style == null -> "Xarita tayyorlanmoqda…"
             !gotFix -> "GPS signali kutilmoqda…"
             else -> null
@@ -487,7 +491,7 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
 
     /** 3D oq sedan rasmlari (tools/render_car.py bilan tayyorlangan, @2x). */
     private fun carImage(name: String): Bitmap? = try {
-        context.assets.open("car/$name.png").use { i ->
+        context.assets.open("car/$name.webp").use { i ->
             android.graphics.BitmapFactory.decodeStream(i, null,
                 android.graphics.BitmapFactory.Options().apply { inScaled = false })
         }?.also { it.density = android.util.DisplayMetrics.DENSITY_DEFAULT * 2 }

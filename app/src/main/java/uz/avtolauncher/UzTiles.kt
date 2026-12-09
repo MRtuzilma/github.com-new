@@ -19,7 +19,21 @@ object UzTiles {
     private val waiters = ArrayList<(String) -> Unit>()
     private val main = Handler(Looper.getMainLooper())
 
-    /** Xarita fayli ilova ichidan ichki xotiraga (bir marta, har yangi versiyada) ko'chiriladi. */
+    /** Yuklab olish holati (0..100), -1 — yuklanmayapti. Xarita oynasida ko'rsatiladi. */
+    @Volatile var progress = -1
+        private set
+    var onProgress: ((Int) -> Unit)? = null
+
+    private fun valid(f: File): Boolean = try {
+        f.length() > 1000 && RandomAccessFile(f, "r").use { r ->
+            val h = ByteArray(8); r.readFully(h); String(h, 0, 7) == "PMTiles"
+        }
+    } catch (e: Exception) { false }
+
+    /**
+     * O'zbekiston xaritasi ilova bilan birga kelmaydi (APK kichik bo'lishi uchun):
+     * birinchi marta internetdan bir marta yuklanadi va keyingi yangilanishlarda saqlanib qoladi.
+     */
     fun ensure(ctx: Context, cb: ((String) -> Unit)? = null) {
         path?.let { p -> cb?.invoke(p); return }
         if (cb != null) synchronized(waiters) { waiters.add(cb) }
@@ -28,31 +42,55 @@ object UzTiles {
         val app = ctx.applicationContext
         Thread({
             val out = File(app.filesDir, "uz.pmtiles")
-            try {
-                val want = try { app.assets.openFd("uz.pmtiles").use { it.length } } catch (e: Exception) { -1L }
-                val ver = try { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime } catch (e: Exception) { 0L }
-                val prefs = app.getSharedPreferences("map", Context.MODE_PRIVATE)
-                if (!out.exists() || out.length() != want || prefs.getLong("ver", -1) != ver) {
-                    val tmp = File(app.filesDir, "uz.pmtiles.tmp")
-                    app.assets.open("uz.pmtiles").use { i -> tmp.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
-                    out.delete()
-                    tmp.renameTo(out)
-                    prefs.edit().putLong("ver", ver).apply()
-                    Diag.log("Xarita: O'zbekiston xaritasi tayyorlandi (${out.length() / 1048576} MB)")
+            val fresh = File(app.filesDir, "uz.pmtiles.new")
+            // Oldingi safar yuklangan yangi versiya — endi almashtiriladi
+            if (fresh.exists() && valid(fresh)) { out.delete(); fresh.renameTo(out) }
+            var tries = 0
+            while (!valid(out)) {
+                tries++
+                Diag.log("Xarita: O'zbekiston xaritasi yuklanmoqda (${tries}-urinish)…")
+                setProgress(0)
+                val ok = try { Dl.fetch(Dl.MAP_URL, out) { setProgress(it) } } catch (e: Exception) {
+                    Diag.log("Xarita yuklanmadi: $e"); false
                 }
-                val p = out.absolutePath
-                synchronized(this) { reader = null }
-                main.post {
-                    path = p
-                    copying = false
-                    val list = synchronized(waiters) { ArrayList(waiters).also { waiters.clear() } }
-                    list.forEach { it(p) }
+                if (ok && valid(out)) {
+                    Diag.log("Xarita: yuklandi (${out.length() / 1048576} MB)")
+                    break
                 }
-            } catch (e: Exception) {
-                Diag.log("Xarita fayli topilmadi: $e")
-                main.post { copying = false }
+                setProgress(-2) // internet yo'q — kutilmoqda
+                Thread.sleep(if (tries < 5) 20_000L else 60_000L)
             }
-        }, "map-copy").start()
+            setProgress(-1)
+            val p = out.absolutePath
+            synchronized(this) { reader = null }
+            main.post {
+                path = p
+                copying = false
+                val list = synchronized(waiters) { ArrayList(waiters).also { waiters.clear() } }
+                list.forEach { it(p) }
+            }
+            checkUpdate(app, out, fresh)
+        }, "map-load").start()
+    }
+
+    private fun setProgress(v: Int) {
+        progress = v
+        main.post { onProgress?.invoke(v) }
+    }
+
+    /** Haftada bir marta: serverda yangi xarita bo'lsa — fonda yuklab qo'yiladi (keyingi ochilishda ishlatiladi). */
+    private fun checkUpdate(app: Context, out: File, fresh: File) {
+        val prefs = app.getSharedPreferences("map", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("checked", 0) < 7L * 86400_000) return
+        try {
+            val remote = Dl.remoteSize(Dl.MAP_URL)
+            if (remote <= 0) return
+            prefs.edit().putLong("checked", now).apply()
+            if (remote != out.length() && Dl.fetch(Dl.MAP_URL, fresh) { }) {
+                Diag.log("Xarita: yangi versiya yuklandi — keyingi ochilishda ishlatiladi")
+            }
+        } catch (e: Exception) { }
     }
 
     // =================== PMTiles o'quvchi ===================

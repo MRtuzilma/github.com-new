@@ -50,6 +50,18 @@ class VideoControls(
     private var duration = 0.0
     private var dragging = false
     private var active = false
+    private var centerRow: View? = null
+
+    /** Kichik oynada: keyingi videolar ro'yxati (pastdan tortish) ishlatilmaydi. */
+    var allowSheet = true
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        // Kichik oynada tugmalar mutanosib kichrayadi
+        val k = minOf(1f, w / dp(600).toFloat(), h / dp(300).toFloat()).coerceAtLeast(0.5f)
+        centerRow?.scaleX = k
+        centerRow?.scaleY = k
+    }
 
     /** Panel ko'ringanda/yashiringanda (masalan, ✕ tugmasini ham birga ko'rsatish uchun). */
     var onShown: ((Boolean) -> Unit)? = null
@@ -100,9 +112,29 @@ class VideoControls(
             btnPlay.setImageResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
         }
         val next = round(R.drawable.ic_next, small) { js(nextJs) }
-        row.addView(prev, LinearLayout.LayoutParams(small, small).apply { marginEnd = dp(40) })
+        // ±10 soniya (YouTube ilovasidagidek)
+        fun skip(back: Boolean) = ImageButton(ctx).apply {
+            setImageDrawable(SkipIcon(back, d))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x66000000)
+                setStroke(dp(1), 0x40FFFFFF)
+            }
+            setOnClickListener {
+                js("(function(){var v=document.querySelector('video');if(v)v.currentTime=Math.max(0,v.currentTime+(${if (back) -10 else 10}));})()")
+                refresh()
+                bump()
+            }
+        }
+        val rew = skip(true)
+        val fwd = skip(false)
+        row.addView(prev, LinearLayout.LayoutParams(small, small).apply { marginEnd = dp(26) })
+        row.addView(rew, LinearLayout.LayoutParams(small, small).apply { marginEnd = dp(26) })
         row.addView(btnPlay, LinearLayout.LayoutParams(big, big))
-        row.addView(next, LinearLayout.LayoutParams(small, small).apply { marginStart = dp(40) })
+        row.addView(fwd, LinearLayout.LayoutParams(small, small).apply { marginStart = dp(26) })
+        row.addView(next, LinearLayout.LayoutParams(small, small).apply { marginStart = dp(26) })
+        centerRow = row
         panel.addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         // Pastki qator: vaqt — surish chizig'i — davomiylik
@@ -330,6 +362,7 @@ class VideoControls(
             val start = e1 ?: return false
             val dy = e2.y - start.y
             if (Math.abs(dy) < dp(50) || Math.abs(vy) < 600 || Math.abs(vx) > Math.abs(vy)) return false
+            if (!allowSheet) return false
             if (dy < 0 && !sheetOpen()) showSheet() // pastdan yuqoriga — keyingi videolar
             else if (dy > 0 && sheetOpen()) hideSheet() // yuqoridan pastga — yopish
             return true
@@ -363,13 +396,13 @@ class VideoControls(
     }
 
     /** Boshqaruvni yoqish (video kattalashtirilganda) yoki o'chirish (YouTube o'zi boshqariladi). */
-    fun setActive(on: Boolean) {
+    fun setActive(on: Boolean, showNow: Boolean = true) {
         active = on
         visibility = if (on) View.VISIBLE else View.GONE
         handler.removeCallbacks(poll)
         if (on) {
             bringToFront()
-            setPanel(true)
+            if (showNow) setPanel(true) else { panel.visibility = View.GONE; handler.removeCallbacks(hideRun) }
         } else {
             panel.visibility = View.GONE
             sheet?.visibility = View.GONE
@@ -392,10 +425,10 @@ class VideoControls(
         onShown?.invoke(show)
     }
 
-    /** Oxirgi tegishdan 2 soniya keyin yashirish. */
+    /** Oxirgi tegishdan 3,5 soniya keyin yashirish. */
     private fun bump() {
         handler.removeCallbacks(hideRun)
-        handler.postDelayed(hideRun, 2000)
+        handler.postDelayed(hideRun, 3500)
     }
 
     private fun js(code: String) {
@@ -444,4 +477,47 @@ class VideoControls(
 
         fun lp() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
+}
+
+/** "10 soniya orqaga / oldinga" belgisi: aylana strelka va ichida 10. */
+class SkipIcon(private val back: Boolean, private val d: Float) : android.graphics.drawable.Drawable() {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+    private val t = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+
+    override fun draw(c: android.graphics.Canvas) {
+        val b = bounds
+        val cx = b.exactCenterX(); val cy = b.exactCenterY()
+        val r = minOf(b.width(), b.height()) * 0.27f
+        p.strokeWidth = r * 0.16f
+        val oval = android.graphics.RectF(cx - r, cy - r, cx + r, cy + r)
+        // Strelka yoyi (tepada ochiq joy) va uchidagi o'q
+        if (back) c.drawArc(oval, -60f, -280f, false, p) else c.drawArc(oval, -120f, 280f, false, p)
+        val ax = if (back) cx + r * 0.5f else cx - r * 0.5f
+        val ay = cy - r * 0.87f
+        val dir = if (back) -1f else 1f
+        val path = android.graphics.Path().apply {
+            moveTo(ax + dir * r * 0.42f, ay)
+            lineTo(ax - dir * r * 0.05f, ay - r * 0.32f)
+            lineTo(ax - dir * r * 0.05f, ay + r * 0.32f)
+            close()
+        }
+        p.style = android.graphics.Paint.Style.FILL
+        c.drawPath(path, p)
+        p.style = android.graphics.Paint.Style.STROKE
+        t.textSize = r * 0.85f
+        c.drawText("10", cx, cy + t.textSize * 0.36f, t)
+    }
+
+    override fun setAlpha(a: Int) { p.alpha = a; t.alpha = a }
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) { p.colorFilter = cf; t.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }

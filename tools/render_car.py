@@ -406,7 +406,7 @@ def beam_image(path):
     out = np.zeros((h, w, 4), np.uint8)
     out[..., 0] = 255; out[..., 1] = 244; out[..., 2] = 200
     out[..., 3] = (a * 255).astype(np.uint8)
-    Image.fromarray(out, "RGBA").save(path, optimize=True)
+    Image.fromarray(out, "RGBA").save(path, "WEBP", quality=88, method=6, alpha_quality=90)
 
 TILTS = [0, 20, 40, 58]          # xarita qiyaligi (MapLibre tilt)
 ANGLES = list(range(0, 360, 10))
@@ -416,7 +416,7 @@ def job(args):
     out, st, tilt, ang = args
     br, ni = STATES[st]
     set_camera(90 - tilt, ang)
-    build(br, ni).save(os.path.join(out, f"{st}_{tilt}_{ang}.png"), optimize=True)
+    build(br, ni).save(os.path.join(out, f"{st}_{tilt}_{ang}.webp"), "WEBP", quality=88, method=6, alpha_quality=90)
     return 1
 
 if __name__ == "__main__":
@@ -425,11 +425,11 @@ if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[2] == "preview":
         for st, t, a in [("n", 58, 0), ("n", 58, 40), ("n", 58, 90), ("n", 58, 180), ("b", 40, 220), ("nn", 20, 300), ("n", 0, 30)]:
             job((out, st, t, a))
-        beam_image(os.path.join(out, "beam.png"))
+        beam_image(os.path.join(out, "beam.webp"))
         sys.exit()
     from multiprocessing import Pool
     tasks = [(out, st, t, a) for st in STATES for t in TILTS for a in ANGLES]
     with Pool() as p:
         n = sum(p.map(job, tasks, chunksize=4))
-    beam_image(os.path.join(out, "beam.png"))
+    beam_image(os.path.join(out, "beam.webp"))
     print(n, "rasm")

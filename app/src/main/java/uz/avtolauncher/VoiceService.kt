@@ -19,7 +19,6 @@ import android.os.Looper
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.StorageService
 
 /**
  * "Madina" — ovozli yordamchi. Faqat mashina Bluetooth'i ulanganda ishlaydi (launcher yoqadi/o'chiradi).
@@ -117,14 +116,28 @@ class VoiceService : Service() {
             return
         }
         Diag.log("Madina: nutq modeli tayyorlanmoqda…")
-        StorageService.unpack(this, "model-uz", "model-uz", { mm ->
-            model = mm
-            Diag.log("Madina: model tayyor")
-            if (running) listen(mm)
-        }, { e ->
-            Diag.log("Madina: model yuklanmadi: $e")
-            stopSelf()
-        })
+        ModelStore.ensure(this) { dir ->
+            if (dir == null) {
+                Diag.log("Madina: nutq modeli yo'q — internet ulanganda yuklanadi")
+                try {
+                    android.widget.Toast.makeText(this, "Madina uchun nutq modeli internetdan yuklanadi (bir marta, ~50 MB)",
+                        android.widget.Toast.LENGTH_LONG).show()
+                } catch (e: Exception) { }
+                stopSelf()
+                return@ensure
+            }
+            Thread({
+                val mm = try { Model(dir.absolutePath) } catch (e: Exception) {
+                    Diag.log("Madina: model ochilmadi: $e"); null
+                }
+                main.post {
+                    if (mm == null) { stopSelf(); return@post }
+                    model = mm
+                    Diag.log("Madina: model tayyor")
+                    if (running) listen(mm)
+                }
+            }, "model-open").start()
+        }
     }
 
     private fun listen(m: Model) {

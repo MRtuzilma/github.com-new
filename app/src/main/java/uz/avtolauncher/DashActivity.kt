@@ -606,6 +606,8 @@ class DashActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        handler.removeCallbacks(smallCtl)
+        handler.postDelayed(smallCtl, 1500)
         uiStarted = true
         updateMapRun()
         startGps()
@@ -677,6 +679,7 @@ class DashActivity : Activity() {
     }
 
     override fun onStop() {
+        handler.removeCallbacks(smallCtl)
         uiStarted = false
         updateMapRun()
         Trip.flush(applicationContext)
@@ -819,6 +822,63 @@ class DashActivity : Activity() {
 
     private var clockOverlay: FrameLayout? = null
     private var dashControls: VideoControls? = null
+
+    /**
+     * Kichik oynada ham YouTube ilovasidagidek boshqaruv: birinchi tegishda tugmalar chiqadi,
+     * pauza faqat pauza tugmasi bilan. Panel faqat video ustida — pastdagi takliflar bosiladi.
+     */
+    private val smallCtl = object : Runnable {
+        override fun run() {
+            updateSmallControls()
+            handler.postDelayed(this, 1500)
+        }
+    }
+
+    private fun ctlFull() {
+        val c = dashControls ?: return
+        val lp = c.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (lp.topMargin != 0 || lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+            lp.topMargin = 0; lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            c.layoutParams = lp
+        }
+    }
+
+    private fun updateSmallControls() {
+        val c = dashControls ?: return
+        if (!::web.isInitialized) return
+        if (expandStage != 0 || webAway) {
+            c.allowSheet = true
+            ctlFull()
+            return
+        }
+        val u = web.url ?: ""
+        val watch = u.contains("/watch") || u.contains("/shorts/") || u.contains("/live")
+        if (!watch) {
+            if (c.visibility == View.VISIBLE) c.setActive(false)
+            return
+        }
+        c.allowSheet = false
+        if (c.visibility != View.VISIBLE) c.setActive(true, showNow = false)
+        if (onlyVideoMode()) { ctlFull(); return }
+        web.evaluateJavascript(
+            "(function(){var e=document.querySelector('#player-container-id')||document.querySelector('ytm-player')||document.querySelector('video');" +
+                "if(!e)return '';var r=e.getBoundingClientRect();return r.top+'|'+r.height;})()"
+        ) { r ->
+            val p = (r ?: "").trim('"').split("|")
+            val top = p.getOrNull(0)?.toFloatOrNull() ?: return@evaluateJavascript
+            val h = p.getOrNull(1)?.toFloatOrNull() ?: return@evaluateJavascript
+            if (h < 20f || expandStage != 0) return@evaluateJavascript
+            val sc = web.scale.takeIf { it > 0f } ?: resources.displayMetrics.density
+            val lp = c.layoutParams as? FrameLayout.LayoutParams ?: return@evaluateJavascript
+            val t = (top.coerceAtLeast(0f) * sc).toInt()
+            val hh = ((h + minOf(top, 0f)) * sc).toInt().coerceAtLeast(dp(60))
+            if (lp.topMargin != t || lp.height != hh) {
+                lp.topMargin = t; lp.height = hh
+                lp.gravity = android.view.Gravity.TOP
+                c.layoutParams = lp
+            }
+        }
+    }
     private var clockWindow: FrameLayout? = null
 
     private fun showClockOverlay(auto: Boolean = false) {
@@ -1121,6 +1181,10 @@ class DashActivity : Activity() {
         SpeedZone.onChange = { applySpeedLimit() }
         SpeedZone.init(this)
         UzTiles.ensure(this)
+        // Madina modeli bo'lmasa — internet borida oldindan yuklab qo'yiladi
+        if (voiceOn() && ModelStore.ready(this) == null) root.postDelayed({
+            ModelStore.ensure(this) { if (it != null) updateVoice() }
+        }, 15_000)
         for (b in arrayOf(btnBt, btnBtTrip)) {
             b.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
             b.setTextColor(pal.accent)
@@ -2458,6 +2522,8 @@ class DashActivity : Activity() {
                 expandStage = 1
                 syncYtFs(false)
                 setClip(true) // o'z oynasida faqat video klip
+                ctlFull()
+                dashControls?.allowSheet = true
                 dashControls?.setActive(true)
                 withPlayingState { if (it) keepPlaying() }
             }

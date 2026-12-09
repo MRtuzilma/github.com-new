@@ -32,11 +32,17 @@ jobs:
             echo "vosk-small-uz-0.22-1" > app/src/main/assets/model-uz/uuid
           fi
           du -sh app/src/main/assets/model-uz
-      - name: O'zbekiston vektor xaritasi
+      - name: Modelni relizga joylash (ilova uni bir marta yuklab oladi) va APK'dan chiqarish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download uzmap -p uz.pmtiles -D app/src/main/assets --clobber || echo "xarita hali yo'q"
+          if ! gh release view uzmodel --json assets -q '.assets[].name' 2>/dev/null | grep -q model-uz.zip; then
+            (cd app/src/main/assets/model-uz && zip -qr /tmp/model-uz.zip . -x uuid)
+            gh release view uzmodel >/dev/null 2>&1 || gh release create uzmodel --title "Madina nutq modeli" --notes "Vosk small uz 0.22" --latest=false
+            gh release upload uzmodel /tmp/model-uz.zip --clobber
+          fi
+          mv app/src/main/assets/model-uz /tmp/model-uz
+          rm -f app/src/main/assets/uz.pmtiles
           ls -la app/src/main/assets
       - name: APK yig'ish
         run: |
@@ -50,6 +56,10 @@ jobs:
             sed 's#pmtiles://file://[^"]*#https://example.com/t.json#; s#asset://#https://example.com/#' $f > /tmp/v.json
             npx -y -p @maplibre/maplibre-gl-style-spec gl-style-validate /tmp/v.json && echo "USLUB OK $f"
           done
+      - name: Modelni keshga qaytarish
+        if: always()
+        run: |
+          [ -d /tmp/model-uz ] && mv /tmp/model-uz app/src/main/assets/model-uz || true
       - uses: actions/upload-artifact@v4
         with:
           name: AvtoLauncher-apk
@@ -58,4 +68,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v8.4.${{ github.run_number }}" AvtoLauncher.apk --title "Avto Launcher v8.4.${{ github.run_number }}" --notes "Planshetga o'rnatish uchun AvtoLauncher.apk faylini yuklab oling." --latest
+          gh release create "v8.5.${{ github.run_number }}" AvtoLauncher.apk --title "Avto Launcher v8.5.${{ github.run_number }}" --notes "Planshetga o'rnatish uchun AvtoLauncher.apk faylini yuklab oling." --latest
