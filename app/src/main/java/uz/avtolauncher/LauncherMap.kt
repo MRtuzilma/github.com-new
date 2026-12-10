@@ -401,8 +401,6 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
 
     fun onLocation(l: Location) {
         val kmh = if (l.hasSpeed()) l.speed * 3.6f else 0f
-        if (l.hasBearing() && kmh >= 5f) bearing = l.bearing
-        loc = l
         // Tormoz (soniyasiga 2,5 km/soat dan ko'p sekinlashish) — stop chiroqlari yonadi
         val now = android.os.SystemClock.uptimeMillis()
         if (prevKmh >= 0f && now > prevTime) {
@@ -419,16 +417,47 @@ class LauncherMap(ctx: Context) : FrameLayout(ctx) {
             gotFix = true
             Diag.log("Xarita: GPS joylashuv keldi ${"%.4f".format(l.latitude)}, ${"%.4f".format(l.longitude)}")
             updateStatus()
+            loc = l
             if (started && following) { moveCar(l, 0); moveCamera(0); return }
         }
+        // GPS yo'nalishi faqat yurganda ishonchli (sekin yurganda/turganda "titraydi")
+        val gpsB = if (l.hasBearing() && kmh >= 8f) l.bearing else -1f
+        RoadSnap.snap(l, gpsB) { sn -> place(l, sn, kmh) }
+    }
+
+    /** Yo'lga yopishtirilgan joy va yo'nalish bilan mashinani siljitish. */
+    private fun place(l: Location, sn: RoadSnap.Snap, kmh: Float) {
+        // Yo'nalish: yo'lda — yo'l chizig'i bo'yicha; yo'l topilmasa — GPS, silliqlab
+        val target = when {
+            sn.onRoad && kmh >= 3f -> sn.bearing
+            sn.bearing >= 0f && kmh >= 8f -> sn.bearing
+            else -> -1f
+        }
+        if (target >= 0f) {
+            var d = target - bearing
+            while (d > 180) d -= 360
+            while (d < -180) d += 360
+            // Keskin sakrashni yumshatamiz (yo'lda — tezroq, yo'lsiz — sekinroq ergashadi)
+            val k = if (sn.onRoad) 0.7f else 0.35f
+            bearing = ((bearing + d * k) % 360f + 360f) % 360f
+        }
+        val p = Location(l).apply { latitude = sn.lat; longitude = sn.lon }
+        // Turganda GPS "suzishi" — mashina joyida qoladi
+        if (kmh < 3f && !carLat.isNaN()) {
+            val r = FloatArray(1)
+            Location.distanceBetween(carLat, carLon, p.latitude, p.longitude, r)
+            if (r[0] < 12f) { if (loc == null) loc = p; updateCar(); return }
+        }
+        loc = p
+        val now = android.os.SystemClock.uptimeMillis()
         if (!started || visibility != View.VISIBLE) {
-            carLat = l.latitude; carLon = l.longitude; carB = bearing
+            carLat = p.latitude; carLon = p.longitude; carB = bearing
             return
         }
         // Animatsiya keyingi nuqta kelguncha davom etadi — harakat uzluksiz va bir tekis
         val gap = if (lastFixAt > 0) (now - lastFixAt).coerceIn(300L, 1500L) else 900L
         lastFixAt = now
-        moveCar(l, gap)
+        moveCar(p, gap)
         if (following) moveCamera(gap.toInt())
     }
 

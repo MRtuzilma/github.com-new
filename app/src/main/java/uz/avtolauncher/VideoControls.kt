@@ -51,6 +51,9 @@ class VideoControls(
     private var dragging = false
     private var active = false
     private var centerRow: View? = null
+
+    /** Tugmalar hozir ko'rinib turibdimi. */
+    val panelShown: Boolean get() = active && panel.visibility == View.VISIBLE
     private var rew: View? = null
     private var fwd: View? = null
     private var shrinkBtn: ImageButton? = null

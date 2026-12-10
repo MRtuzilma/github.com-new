@@ -321,6 +321,25 @@ object SpeedZone {
         }
     }
 
+    /** Nuqtadan ko'pburchak chegarasigacha eng qisqa masofa (katak birliklarida). */
+    private fun ringDist(f: UzTiles.Feature, x: Double, y: Double): Double {
+        if (f.type != 3) return Double.MAX_VALUE
+        var best = Double.MAX_VALUE
+        for (r in f.geom) {
+            var i = 0
+            while (i + 3 < r.size) {
+                val ax = r[i].toDouble(); val ay = r[i + 1].toDouble()
+                val dx = r[i + 2] - ax; val dy = r[i + 3] - ay
+                val l2 = dx * dx + dy * dy
+                val u = if (l2 > 0) (((x - ax) * dx + (y - ay) * dy) / l2).coerceIn(0.0, 1.0) else 0.0
+                val d = Math.hypot(ax + u * dx - x, ay + u * dy - y)
+                if (d < best) best = d
+                i += 2
+            }
+        }
+        return best
+    }
+
     private fun contains(f: UzTiles.Feature, x: Double, y: Double): Boolean {
         if (f.type != 3) return false
         val acc = BooleanArray(1)
@@ -360,6 +379,32 @@ object SpeedZone {
         t.layers["place_area"]?.forEach { f -> if (placeKind == null && contains(f, x, y)) placeKind = f.str("kind") }
         var homes = false
         t.layers["landuse"]?.forEach { f -> if (!homes && f.str("kind") == "residential" && contains(f, x, y)) homes = true }
+        // Trassa qishloq ichidan o'tganda yo'lning o'zi uylar hududiga kirmaydi (uylar ikki chetda):
+        // 90 m ichida uylar bo'lsa ham — aholi punkti
+        var homesNear = false
+        if (!homes) {
+            val lim = 90.0 / mPerUnit
+            t.layers["landuse"]?.forEach { f ->
+                if (homesNear || f.str("kind") != "residential") return@forEach
+                if (ringDist(f, x, y) <= lim) homesNear = true
+            }
+        }
+        // Qishloq markazi (place=village/hamlet) yaqinida — aholi punkti
+        var villageNear: String? = null
+        if (!homes && placeKind == null) {
+            loop2@ for (ddx in -1..1) for (ddy in -1..1) {
+                val nt = if (ddx == 0 && ddy == 0) t else UzTiles.tile(Z, tx + ddx, ty + ddy) ?: continue
+                for (f in nt.layers["place"] ?: continue) {
+                    val k = f.str("kind")
+                    if (k != "village" && k != "hamlet" && k != "town") continue
+                    val g = f.geom.firstOrNull() ?: continue
+                    if (g.size < 2) continue
+                    val dm = Math.hypot(g[0] + ddx * ext - x, g[1] + ddy * ext - y) * mPerUnit
+                    val r = when (k) { "town" -> 1200.0; "village" -> 550.0; else -> 300.0 }
+                    if (dm <= r && (homesNear || dm <= r * 0.6)) { villageNear = f.str("name") ?: k; break@loop2 }
+                }
+            }
+        }
 
         // 3) Eng yaqin yo'l (harakat yo'nalishiga mos)
         var best = Double.MAX_VALUE
@@ -420,6 +465,8 @@ object SpeedZone {
             placeKind == "city" || placeKind == "town" -> Res(Zone.CITY, sign, "shahar hududi$signTxt")
             townNear != null -> Res(Zone.CITY, sign, "shahar uylari orasida ($townNear)$signTxt")
             placeKind != null || homes -> Res(Zone.SETTLEMENT, sign, "aholi punkti$signTxt")
+            homesNear -> Res(Zone.SETTLEMENT, sign, "aholi punkti (yo'l bo'yida uylar)$signTxt")
+            villageNear != null -> Res(Zone.SETTLEMENT, sign, "aholi punkti ($villageNear)$signTxt")
             major -> Res(Zone.HIGHWAY, sign, "trassa ($roadKind)$signTxt")
             else -> Res(Zone.OPEN, sign, (if (onRoad) "aholi punktidan tashqari yo'l" else "aholisiz hudud") + signTxt)
         }

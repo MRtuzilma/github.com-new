@@ -341,6 +341,37 @@ class DashActivity : Activity() {
                   setTimeout(function(){ if (v.paused && window.__avtoWant && wantUrl === location.href) v.play().catch(function(){}); }, 350);
                 }
               }, true);
+
+              // ---- Sekin internet uchun qo'riqchi ----
+              // 1) YouTube "Davom etasizmi?" deb to'xtatmasin: faollik vaqtini yangilab turamiz
+              // 2) O'zidan-o'zi pauza bo'lib qolsa (foydalanuvchi bosmagan) — qayta o'ynatamiz
+              // 3) Yuklanishda uzoq qotib qolsa — videoni o'sha joydan qayta yuklatamiz
+              // 4) Sifat 480p dan oshmaydi — telefon internetida kam uziladi
+              var lastT = -1, stuckSince = 0, lastRetryReset = Date.now();
+              setInterval(function(){
+                try { window._lact = Date.now(); } catch(e) {}
+                try {
+                  var dlg = document.querySelector('ytm-popup-container .yt-spec-button-shape-next, yt-confirm-dialog-renderer #confirm-button, .ytm-mealbar-promo-button');
+                  if (dlg && /davom|продолж|continue|ha|да|yes/i.test(dlg.textContent || '')) dlg.click();
+                } catch(e) {}
+                if (Date.now() - lastRetryReset > 60000) { retries = 0; lastRetryReset = Date.now(); }
+                var v = document.querySelector('video');
+                if (!isMain(v)) { stuckSince = 0; return; }
+                try {
+                  var mp = document.getElementById('movie_player');
+                  if (mp && mp.setPlaybackQualityRange && !v.__avtoQ) { mp.setPlaybackQualityRange('tiny', 'large'); v.__avtoQ = true; }
+                } catch(e) {}
+                if (!window.__avtoWant || v.ended || wantUrl !== location.href) { stuckSince = 0; lastT = v.currentTime; return; }
+                if (v.paused && !userPause()) { v.play().catch(function(){}); }
+                if (!v.paused && v.currentTime === lastT && v.readyState < 3) {
+                  if (!stuckSince) stuckSince = Date.now();
+                  else if (Date.now() - stuckSince > 12000) {
+                    stuckSince = Date.now();
+                    try { var t = v.currentTime; v.currentTime = Math.max(0, t - 0.5); v.play().catch(function(){}); } catch(e) {}
+                  }
+                } else stuckSince = 0;
+                lastT = v.currentTime;
+              }, 3000);
             })();
         """
     }
@@ -476,7 +507,7 @@ class DashActivity : Activity() {
         (web as? BgWebView)?.keepAlive = { bgPlayEnabled() && ytPlaying }
         dashControls = VideoControls(this, { web }, YT_PREV_JS, YT_NEXT_JS, YT_PLAY_JS, YT_PAUSE_JS).also {
             it.visibility = View.GONE
-            it.onShown = { shown -> if (shown) showVideoButtons() }
+            it.onShown = { shown -> if (shown) { showVideoButtons(); updateSmallControls() } }
             it.onShrink = { backToNormal() }
             videoClip.addView(it, VideoControls.lp())
         }
@@ -836,7 +867,7 @@ class DashActivity : Activity() {
         override fun run() {
             updateSmallControls()
             // Video sahifasida panel video bilan birga siljisin — tez-tez tekshiriladi
-            val fast = expandStage == 0 && !webAway && dashControls?.visibility == View.VISIBLE
+            val fast = expandStage == 0 && !webAway && dashControls?.panelShown == true
             handler.postDelayed(this, if (fast) 350L else 1500L)
         }
     }
