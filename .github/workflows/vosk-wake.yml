@@ -1,0 +1,18 @@
+name: Madina chaqiruv sinovi
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sinov
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --break-system-packages -q vosk edge-tts
+          curl -fL --retry 5 -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-uz-0.22.zip
+          unzip -q m.zip
+          python3 tools/vosk_wake.py
+          cat vosk_wake.json
