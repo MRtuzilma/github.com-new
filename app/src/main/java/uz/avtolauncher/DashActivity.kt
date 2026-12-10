@@ -593,6 +593,7 @@ class DashActivity : Activity() {
         btnApp2.setOnClickListener { openSlot("slot_custom") }
         btnApp2.setOnLongClickListener { pickSlotApp("slot_custom"); true }
         refreshSlotIcons()
+        clockCard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clockCard.post { layoutSideButtons() } }
         btnRestore = findViewById(R.id.btnRestore)
         btnRestoreNav = findViewById(R.id.btnRestoreNav)
         restoreBar = findViewById(R.id.restoreBar)
@@ -3290,6 +3291,37 @@ class DashActivity : Activity() {
                 .distinctBy { it.second }
                 .sortedBy { it.first.lowercase() }
         } catch (e: Exception) { emptyList() }
+    }
+
+    /**
+     * Soat kartasining chetidagi tugmalar (chapda: Navigator, taksi, WB; o'ngda: sozlamalar, antiradar, +)
+     * Wi-Fi/ovoz qatoridan yuqorida bir tekis joylashadi; joy yetmasa — kichrayadi (ustma-ust tushmaydi).
+     */
+    private fun layoutSideButtons() {
+        val chipRow = (findViewById<View>(R.id.wifiChip)?.parent as? View) ?: return
+        if (clockCard.height == 0 || chipRow.height == 0) return
+        val a = IntArray(2); val b = IntArray(2)
+        chipRow.getLocationInWindow(a); clockCard.getLocationInWindow(b)
+        val chipTop = a[1] - b[1]
+        val top = dp(6)
+        val avail = (if (chipTop > dp(60)) chipTop else clockCard.height) - top - dp(4)
+        var size = dp(44)
+        var step = minOf(dp(52), (avail - size) / 2)
+        if (step < size + dp(3)) {
+            size = ((avail - dp(6)) / 3).coerceIn(dp(28), dp(44))
+            step = (avail - size) / 2
+        }
+        val cols = listOf(listOf(btnNav, btnTaxi, btnWb), listOf(btnTheme, btnApp1, btnApp2))
+        for (col in cols) col.forEachIndexed { i, v ->
+            val lp = v.layoutParams as? FrameLayout.LayoutParams ?: return@forEachIndexed
+            val t = top + i * step
+            if (lp.width != size || lp.height != size || lp.topMargin != t) {
+                lp.width = size; lp.height = size; lp.topMargin = t
+                val pad = (size * 0.2f).toInt()
+                v.setPadding(pad, pad, pad, pad)
+                v.layoutParams = lp
+            }
+        }
     }
 
     private fun refreshSlotIcons() {
