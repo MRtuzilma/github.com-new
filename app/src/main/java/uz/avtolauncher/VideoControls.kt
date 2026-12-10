@@ -431,10 +431,9 @@ class VideoControls(
                 return false
             }
             if (sheetOpen()) { if (dy > 0) hideSheet(); return true }
-            // Katta ekran: yuqoriga yoki pastga surilsa — kichik oynaga qaytadi
-            if (onShrink != null) { onShrink?.invoke(); return true }
-            if (!allowSheet) return false
-            if (dy < 0) showSheet()
+            // Katta ekran: yuqoriga — keyingi videolar, pastga — kichik oynaga qaytadi
+            if (dy < 0) { if (allowSheet) showSheet(); return true }
+            onShrink?.invoke()
             return true
         }
 

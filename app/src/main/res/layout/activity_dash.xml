@@ -359,7 +359,7 @@
                             android:layout_gravity="top|end"
                             android:layout_marginEnd="6dp"
                             android:layout_marginTop="58dp"
-                            android:contentDescription="kontrakt"
+                            android:contentDescription="antiradar"
                             android:padding="8dp"
                             android:scaleType="fitCenter" />
 

@@ -3269,9 +3269,12 @@ class DashActivity : Activity() {
     private fun slotPkg(key: String): String? {
         prefs().getString(key, null)?.let { if (packageManager.getLaunchIntentForPackage(it) != null) return it }
         if (key == "slot_kontrakt") {
+            // ContraCam antiradar (Google Play / Pro / RuStore versiyalari)
+            listOf("com.mybedy.antiradar", "com.mybedy.antiradar.pro", "com.mybedy.antiradar.rustore")
+                .firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }?.let { return it }
             val found = launchableApps().firstOrNull { (lbl, _) ->
                 val l = lbl.lowercase()
-                l.contains("kontrakt") || l.contains("контракт") || l.contains("contract")
+                l.contains("contracam") || l.contains("контркам") || l.contains("антирадар") || l.contains("antiradar")
             }
             return found?.second
         }
@@ -3298,6 +3301,10 @@ class DashActivity : Activity() {
 
     private fun openSlot(key: String) {
         val p = slotPkg(key)
+        if (p == null && key == "slot_kontrakt") {
+            openAdjacent(listOf("com.mybedy.antiradar"), "com.mybedy.antiradar", "ContraCam antiradar")
+            return
+        }
         if (p == null) { pickSlotApp(key); return }
         openAdjacent(listOf(p), null, p)
     }
@@ -3307,7 +3314,7 @@ class DashActivity : Activity() {
         val apps = launchableApps()
         if (apps.isEmpty()) return
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle(if (key == "slot_kontrakt") "Kontrakt ilovasini tanlang" else "Tugmaga ilova tanlang")
+            .setTitle(if (key == "slot_kontrakt") "Antiradar ilovasini tanlang" else "Tugmaga ilova tanlang")
             .setItems(apps.map { it.first }.toTypedArray()) { _, i ->
                 prefs().edit().putString(key, apps[i].second).apply()
                 refreshSlotIcons()
