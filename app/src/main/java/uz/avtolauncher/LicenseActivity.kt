@@ -122,6 +122,8 @@ class LicenseActivity : Activity() {
 
         status = text("", 17f, 0xFFEF5350.toInt()).apply { setPadding(0, dp(14), 0, 0) }
         root.addView(status)
+        root.addView(text("Obuna sotib olish: +998 93 325 77 88", 17f, 0xFFFFFFFF.toInt(), true)
+            .apply { setPadding(0, dp(16), 0, 0) })
         setContentView(root)
     }
 
