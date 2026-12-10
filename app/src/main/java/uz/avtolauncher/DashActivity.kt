@@ -3227,7 +3227,8 @@ class DashActivity : Activity() {
 
     private fun licenseLabel(): String {
         val u = License.until(this) ?: return if (License.valid(this)) "muddatsiz" else "faollashtirilmagan"
-        return java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.US).format(java.util.Date(u)) + " gacha"
+        return (if (License.isTrial(this)) "bepul sinov, " else "") +
+            java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.US).format(java.util.Date(u)) + " gacha"
     }
 
     private fun showLicenseInfo() {
@@ -3286,7 +3287,9 @@ class DashActivity : Activity() {
         val today = License.monthIndex(System.currentTimeMillis()) * 40 + java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH)
         if (days in 0..6 && prefs().getInt("lic_warned", -1) != today) {
             prefs().edit().putInt("lic_warned", today).apply()
-            Toast.makeText(this, "🔑 Litsenziya $days kundan keyin tugaydi. Yangi kod uchun sotuvchiga murojaat qiling.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this,
+                if (License.isTrial(this)) "🔑 Bepul sinov $days kundan keyin tugaydi. Kod olish uchun sotuvchiga murojaat qiling."
+                else "🔑 Litsenziya $days kundan keyin tugaydi. Yangi kod uchun sotuvchiga murojaat qiling.", Toast.LENGTH_LONG).show()
         }
     }
 

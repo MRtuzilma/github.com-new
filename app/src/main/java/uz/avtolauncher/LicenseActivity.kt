@@ -47,10 +47,14 @@ class LicenseActivity : Activity() {
         root.addView(title)
 
         val expired = License.expiredBefore(this)
+        val trialOver = License.trialOver(this)
         root.addView(text(
-            if (expired) "Litsenziya muddati tugadi. Yangi kod olish uchun sotuvchiga murojaat qiling."
-            else "Quyidagi ikki harfni sotuvchiga ayting va bergan kodini kiriting.",
-            17f, if (expired) 0xFFFFB74D.toInt() else 0xFFB0BEC5.toInt()
+            when {
+                expired -> "Litsenziya muddati tugadi. Sotuvchiga yangi harflarni ayting."
+                trialOver -> "Sinov muddati tugadi. Ikki harfni sotuvchiga ayting, kod beriladi."
+                else -> "Shu ikki harfni dastur sotuvchisiga ayting va kodni oling."
+            },
+            17f, if (expired || trialOver) 0xFFFFB74D.toInt() else 0xFFB0BEC5.toInt()
         ).apply { setPadding(0, dp(12), 0, dp(18)) })
 
         val letters = License.letters(this)
@@ -90,6 +94,31 @@ class LicenseActivity : Activity() {
             setOnClickListener { check() }
         }
         root.addView(btn, LinearLayout.LayoutParams(dp(360), dp(60)).apply { topMargin = dp(14) })
+
+        // 3 kunlik bepul sinov (bir marta)
+        if (License.trialAvailable(this)) {
+            val tb = Button(this).apply {
+                text = "${License.TRIAL_DAYS} kun bepul sinab ko'rish"
+                textSize = 17f
+                setTextColor(0xFF4FC3F7.toInt())
+                isAllCaps = false
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(0x00000000)
+                    setStroke(dp(2), 0xFF4FC3F7.toInt())
+                }
+                setOnClickListener {
+                    if (License.startTrial(this@LicenseActivity)) {
+                        status.setTextColor(0xFF66BB6A.toInt())
+                        status.text = "✅ ${License.TRIAL_DAYS} kunlik sinov boshlandi"
+                        status.postDelayed({ finish() }, 1200)
+                    }
+                }
+            }
+            root.addView(tb, LinearLayout.LayoutParams(dp(360), dp(54)).apply { topMargin = dp(12) })
+            root.addView(text("Kodsiz, bir marta beriladi. ${License.TRIAL_DAYS} kundan keyin kod so'raladi.", 14f, 0xFF78909C.toInt())
+                .apply { setPadding(0, dp(6), 0, 0) })
+        }
 
         status = text("", 17f, 0xFFEF5350.toInt()).apply { setPadding(0, dp(14), 0, 0) }
         root.addView(status)

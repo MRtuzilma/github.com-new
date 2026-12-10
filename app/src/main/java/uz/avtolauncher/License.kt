@@ -22,6 +22,8 @@ import java.util.TimeZone
 object License {
     private const val SECRET = "AvtoLauncher|MRT|2026|kod"
     private const val ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ" // I va O yo'q — 1 va 0 bilan adashmasin
+    /** Kodsiz bepul sinov (bir marta). Ekran Tarjimon bilan bir xil. */
+    const val TRIAL_DAYS = 3
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("lic", Context.MODE_PRIVATE)
 
@@ -94,6 +96,12 @@ object License {
         val p = prefs(ctx)
         when (p.getString("type", null)) {
             "forever" -> return true
+            "trial" -> {
+                if (now(ctx) < p.getLong("until", 0)) return true
+                p.edit().remove("type").remove("until").putBoolean("trial_over", true).apply()
+                Diag.log("Sinov muddati tugadi")
+                return false
+            }
             "timed" -> {
                 if (now(ctx) < p.getLong("until", 0)) return true
                 // Muddat tugadi: kod endi ishlamaydi, planshetga yangi ikki harf
@@ -106,9 +114,26 @@ object License {
     }
 
     fun expiredBefore(ctx: Context) = prefs(ctx).getBoolean("expired", false)
+    fun trialOver(ctx: Context) = prefs(ctx).getBoolean("trial_over", false)
+    fun isTrial(ctx: Context) = prefs(ctx).getString("type", null) == "trial"
+
+    /** Sinov hali ishlatilmaganmi (bir marta beriladi). */
+    fun trialAvailable(ctx: Context) = !prefs(ctx).getBoolean("trial_used", false)
+
+    /** 3 kunlik bepul sinovni boshlash. */
+    fun startTrial(ctx: Context): Boolean {
+        if (!trialAvailable(ctx)) return false
+        val until = now(ctx) + TRIAL_DAYS * 86_400_000L
+        prefs(ctx).edit().putString("type", "trial").putLong("until", until).putBoolean("trial_used", true).apply()
+        Diag.log("Litsenziya: $TRIAL_DAYS kunlik sinov boshlandi")
+        return true
+    }
 
     /** Cheksiz bo'lsa — null, muddatli bo'lsa — tugash vaqti (ms). */
-    fun until(ctx: Context): Long? = if (prefs(ctx).getString("type", null) == "timed") prefs(ctx).getLong("until", 0) else null
+    fun until(ctx: Context): Long? = when (prefs(ctx).getString("type", null)) {
+        "timed", "trial" -> prefs(ctx).getLong("until", 0)
+        else -> null
+    }
 
     fun lockedFor(ctx: Context): Long = (prefs(ctx).getLong("lock", 0) - System.currentTimeMillis()).coerceAtLeast(0)
 
