@@ -13,6 +13,9 @@ import java.util.zip.ZipInputStream
 object ModelStore {
     @Volatile private var busy = false
     private val waiters = ArrayList<(File?) -> Unit>()
+    /** Yuklash foizi (0..100), -1 — yuklanmayapti. */
+    @Volatile var progress = -1
+        private set
     private val main = Handler(Looper.getMainLooper())
 
     private fun ok(dir: File?) = dir != null && File(dir, "am/final.mdl").exists() && File(dir, "conf/mfcc.conf").exists()
@@ -41,7 +44,8 @@ object ModelStore {
             try {
                 Diag.log("Madina: nutq modeli internetdan yuklanmoqda (bir marta, ~50 MB)…")
                 val zip = File(app.filesDir, "model-uz.zip")
-                if (Dl.fetch(Dl.MODEL_URL, zip) { }) {
+                progress = 0
+                if (Dl.fetch(Dl.MODEL_URL, zip) { progress = it }) {
                     val tmp = File(app.filesDir, "model-uz.tmp")
                     tmp.deleteRecursively()
                     tmp.mkdirs()
@@ -68,6 +72,7 @@ object ModelStore {
                 Diag.log("Madina: model yuklanmadi: $e")
             }
             busy = false
+            progress = -1
             main.post {
                 val list = synchronized(waiters) { ArrayList(waiters).also { waiters.clear() } }
                 list.forEach { it(res) }

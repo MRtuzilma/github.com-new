@@ -50,13 +50,21 @@ object VoiceCommands {
     }
 
     private fun isWake(w: String) = w.startsWith("madin") ||
-            (w.length in 5..8 && lev(w.take(6), "madina") <= 1) || w == "madinajon"
+            (w.length in 5..8 && lev(w.take(6), "madina") <= 1) || w == "madinajon" || isChevy(w)
+
+    /** "Chevrolet", "ayim Chevrolet", "shevrolet", "shevrole", "shivrolet"… ham chaqiradi. */
+    private fun isChevy(w: String): Boolean {
+        if (w.length < 6) return false
+        val x = w.replace("ch", "sh").replace("ç", "sh").replace("w", "v")
+        if (Regex("^sh[aeiy]v[i]?r[ao]l").containsMatchIn(x)) return true
+        return x.length in 6..11 && lev(x.take(9), "shevrolet") <= 2
+    }
 
     /**
      * So'zlarga ajratish + nutq tanish bo'lib yuborgan so'zlarni birlashtirish:
      * "you tube" → "youtube", "ma dina" → "madina", "tele gram" → "telegram".
      */
-    private val JOIN_STEMS = listOf("youtub", "yutub", "yotub", "utub", "telegram", "bluetooth", "blutuz", "navigator", "vayfay", "yandeks", "madina")
+    private val JOIN_STEMS = listOf("youtub", "yutub", "yotub", "utub", "telegram", "bluetooth", "blutuz", "navigator", "vayfay", "yandeks", "madina", "shevrolet", "chevrolet")
 
     fun tokens(text: String): List<String> {
         val w = norm(text).split(' ').filter { it.isNotEmpty() }

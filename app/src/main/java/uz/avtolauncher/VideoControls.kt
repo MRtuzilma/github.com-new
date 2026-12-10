@@ -71,6 +71,8 @@ class VideoControls(
 
     /** Kattalashtirilgan videoni kichraytirish (bo'lsa — tepada chap burchakda tugma chiqadi). */
     var onShrink: (() -> Unit)? = null
+    /** Kichik oynada yuqoriga surish — katta ekranga. */
+    var onSwipeBig: (() -> Unit)? = null
         set(v) { field = v; updateShrink() }
 
     private fun updateShrink() {
@@ -423,9 +425,16 @@ class VideoControls(
             val start = e1 ?: return false
             val dy = e2.y - start.y
             if (Math.abs(dy) < dp(50) || Math.abs(vy) < 600 || Math.abs(vx) > Math.abs(vy)) return false
+            // Kichik oyna: yuqoriga surilsa — katta ekran
+            if (compact) {
+                if (dy < 0) { onSwipeBig?.invoke(); return true }
+                return false
+            }
+            if (sheetOpen()) { if (dy > 0) hideSheet(); return true }
+            // Katta ekran: yuqoriga yoki pastga surilsa — kichik oynaga qaytadi
+            if (onShrink != null) { onShrink?.invoke(); return true }
             if (!allowSheet) return false
-            if (dy < 0 && !sheetOpen()) showSheet() // pastdan yuqoriga — keyingi videolar
-            else if (dy > 0 && sheetOpen()) hideSheet() // yuqoridan pastga — yopish
+            if (dy < 0) showSheet()
             return true
         }
 

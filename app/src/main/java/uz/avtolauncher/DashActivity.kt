@@ -422,6 +422,9 @@ class DashActivity : Activity() {
     private var tripMode = false
     private lateinit var btnNav: ImageButton
     private lateinit var btnTaxi: ImageButton
+    private lateinit var btnWb: ImageButton
+    private lateinit var btnApp1: ImageButton
+    private lateinit var btnApp2: ImageButton
     private lateinit var btnRestore: TextView
     private lateinit var btnRestoreNav: TextView
     private lateinit var restoreBar: View
@@ -452,7 +455,7 @@ class DashActivity : Activity() {
     private fun builtinMap() = prefs().getBoolean("builtin_map", true)
 
     /** Xarita faqat launcher butun ekranda (Navigator ochilmagan) bo'lsa ko'rinadi. */
-    private fun mapWanted() = builtinMap() && wideLayout && !inMultiWindow && !expanded
+    private fun mapWanted() = builtinMap() && !inMultiWindow && !expanded
 
     private fun updateMapRun() {
         val m = lmap ?: return
@@ -509,6 +512,7 @@ class DashActivity : Activity() {
             it.visibility = View.GONE
             it.onShown = { shown -> if (shown) { showVideoButtons(); updateSmallControls() } }
             it.onShrink = { backToNormal() }
+            it.onSwipeBig = { enterFull() }
             videoClip.addView(it, VideoControls.lp())
         }
         fullHolder = findViewById(R.id.fullHolder)
@@ -578,6 +582,17 @@ class DashActivity : Activity() {
         btnNav = findViewById(R.id.btnNav)
         btnTaxi = findViewById(R.id.btnTaxi)
         btnTaxi.setOnClickListener { openTaxiAdjacent() }
+        btnWb = findViewById(R.id.btnWb)
+        btnApp1 = findViewById(R.id.btnApp1)
+        btnApp2 = findViewById(R.id.btnApp2)
+        btnWb.setOnClickListener {
+            openAdjacent(listOf("uz.wildberries.taxi.driver", "ru.wildberries.taxi.driver"), "uz.wildberries.taxi.driver", "WB FLOT (Wildberries taksi)")
+        }
+        btnApp1.setOnClickListener { openSlot("slot_kontrakt") }
+        btnApp1.setOnLongClickListener { pickSlotApp("slot_kontrakt"); true }
+        btnApp2.setOnClickListener { openSlot("slot_custom") }
+        btnApp2.setOnLongClickListener { pickSlotApp("slot_custom"); true }
+        refreshSlotIcons()
         btnRestore = findViewById(R.id.btnRestore)
         btnRestoreNav = findViewById(R.id.btnRestoreNav)
         restoreBar = findViewById(R.id.restoreBar)
@@ -626,7 +641,7 @@ class DashActivity : Activity() {
             if (r - l != or - ol || b - t != ob - ot) root.post { relayout() }
         }
 
-        firstRunSetup()
+        if (prefs().getBoolean("setup_done", false)) firstRunSetup()
         setTripMode(prefs().getBoolean("trip_mode", false))
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_NAV, false)) {
             root.postDelayed({ autoNavigator() }, 400)
@@ -686,6 +701,7 @@ class DashActivity : Activity() {
         super.onResume()
         hideSystemBars()
         checkLicense()
+        refreshSlotIcons()
         if (MainActivity.homePending) {
             MainActivity.homePending = false
             clockOverlay?.visibility = View.GONE
@@ -1115,6 +1131,11 @@ class DashActivity : Activity() {
             infoSwipe.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             // Launcher xaritasi — Navigator o'rnida, ekranning 1/3 qismi
             mapCard?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f).apply { marginStart = gap }
+        } else if (mapWanted()) {
+            // Telefon (tik): tepada video, o'rtada spidometr va soat, pastda xarita
+            videoCard.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.85f).apply { bottomMargin = gap }
+            infoSwipe.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.05f)
+            mapCard?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.25f).apply { topMargin = gap }
         } else {
             videoCard.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.55f)
@@ -1132,13 +1153,15 @@ class DashActivity : Activity() {
         if (mapFull) {
             videoCard.visibility = View.GONE
             infoSwipe.visibility = View.GONE
-            mapCard?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            mapCard?.layoutParams = if (wide) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         } else {
             videoCard.visibility = View.VISIBLE
             infoSwipe.visibility = if (expanded) View.GONE else View.VISIBLE
         }
         val infoW = if (wide) (if (showMap) w / 3.45f else w / 2.3f) else w.toFloat()
-        val infoH = (if (wide) h.toFloat() else h * 1.55f / 2.55f) - dp(96)
+        val portraitInfo = if (showMap) h * 1.05f / 3.15f else h * 1.55f / 2.55f
+        val infoH = (if (wide) h.toFloat() else portraitInfo) - dp(96)
         if (infoW < infoH * 1.2f) {
             topRow.orientation = LinearLayout.VERTICAL
             gaugeHolder.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.35f)
@@ -1150,7 +1173,7 @@ class DashActivity : Activity() {
         }
         // Safar paneli: keng bo'lsa yonma-yon, tor bo'lsa ustma-ust
         val tripW = infoW
-        val tripH = if (wide) h.toFloat() else h * 1.55f / 2.55f
+        val tripH = if (wide) h.toFloat() else portraitInfo
         val tripGauge = findViewById<View>(R.id.tripGaugeHolder)
         if (tripW > tripH * 1.25f) {
             tripPanel.orientation = LinearLayout.HORIZONTAL
@@ -1199,6 +1222,7 @@ class DashActivity : Activity() {
         btnNav.imageTintList = LauncherTheme.tint(pal.accent)
         btnTaxi.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
         btnTaxi.imageTintList = LauncherTheme.tint(0xFFFFC107.toInt())
+        for (b in listOf(btnWb, btnApp1, btnApp2)) b.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
         findViewById<ImageButton>(R.id.btnClock).apply {
             background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
             imageTintList = LauncherTheme.tint(pal.accent)
@@ -1223,6 +1247,7 @@ class DashActivity : Activity() {
         SpeedZone.onChange = { applySpeedLimit() }
         SpeedZone.init(this)
         UzTiles.ensure(this)
+        setupDucking()
         // Madina modeli bo'lmasa — internet borida oldindan yuklab qo'yiladi
         if (voiceOn() && ModelStore.ready(this) == null) root.postDelayed(modelRetry, 15_000)
         for (b in arrayOf(btnBt, btnBtTrip)) {
@@ -1283,8 +1308,9 @@ class DashActivity : Activity() {
             "🎵  YouTube fon rejimi: " + (if (bgPlayEnabled()) "yoqiq" else "o'chiq"),
             "🩺  Diagnostika (xatolarni ko'rish)",
             "☀️  Yorqinlik: " + brightnessLabel(),
-            "🎙  Madina ovozli yordamchi: " + (if (voiceOn()) "yoqiq" else "o'chiq"),
+            "🎙  Madina ovozli yordamchi: " + (if (voiceOn()) "yoqiq" else "o'chiq") + "  (holati, yuklab olish, sinash)",
             "🔑  Litsenziya: " + licenseLabel(),
+            "🛠  Ruxsatlar va sozlash" + (if (SetupActivity.allDone(this)) "" else "  ⚠️"),
             "🔊  Tezlik cheklovini ovozda aytish: " + (if (sayLimitOn()) "yoqiq" else "o'chiq"),
             "🏫  Maktab/bog'cha ogohlantirishi: " + (if (eduWarnOn()) "yoqiq" else "o'chiq"),
             "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}"
@@ -1328,11 +1354,12 @@ class DashActivity : Activity() {
                     7 -> Slots.open(this, Slots.SERVICE)
                     9 -> showDiag()
                     10 -> pickBrightnessMode()
-                    11 -> toggleVoice()
+                    11 -> showMadinaPanel()
                     12 -> showLicenseInfo()
-                    13 -> prefs().edit().putBoolean("say_limit", !sayLimitOn()).apply()
-                    14 -> prefs().edit().putBoolean("edu_warn", !eduWarnOn()).apply()
-                    15 -> editZoneLimits()
+                    13 -> startActivity(Intent(this, SetupActivity::class.java))
+                    14 -> prefs().edit().putBoolean("say_limit", !sayLimitOn()).apply()
+                    15 -> prefs().edit().putBoolean("edu_warn", !eduWarnOn()).apply()
+                    16 -> editZoneLimits()
                     8 -> {
                         val on = !bgPlayEnabled()
                         prefs().edit().putBoolean("bg_play", on).apply()
@@ -3233,6 +3260,85 @@ class DashActivity : Activity() {
         }
     }
 
+    // ---- Qo'shimcha ilova tugmalari: WB taksi, Kontrakt, istalgan ilova ----
+
+    private fun appIcon(pkg: String?): android.graphics.drawable.Drawable? =
+        try { pkg?.let { packageManager.getApplicationIcon(it) } } catch (e: Exception) { null }
+
+    /** Slotdagi ilova: tanlangan bo'lsa — o'sha; Kontrakt uchun — nomida "kontrakt" bo'lgan ilova. */
+    private fun slotPkg(key: String): String? {
+        prefs().getString(key, null)?.let { if (packageManager.getLaunchIntentForPackage(it) != null) return it }
+        if (key == "slot_kontrakt") {
+            val found = launchableApps().firstOrNull { (lbl, _) ->
+                val l = lbl.lowercase()
+                l.contains("kontrakt") || l.contains("контракт") || l.contains("contract")
+            }
+            return found?.second
+        }
+        return null
+    }
+
+    private fun launchableApps(): List<Pair<String, String>> {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return try {
+            packageManager.queryIntentActivities(i, 0)
+                .map { it.loadLabel(packageManager).toString() to it.activityInfo.packageName }
+                .filter { it.second != packageName }
+                .distinctBy { it.second }
+                .sortedBy { it.first.lowercase() }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    private fun refreshSlotIcons() {
+        val wb = listOf("uz.wildberries.taxi.driver", "ru.wildberries.taxi.driver").firstOrNull { appIcon(it) != null }
+        btnWb.setImageDrawable(appIcon(wb) ?: getDrawable(R.drawable.ic_taxi)?.mutate()?.apply { setTint(0xFFCB11AB.toInt()) })
+        btnApp1.setImageDrawable(appIcon(slotPkg("slot_kontrakt")) ?: getDrawable(R.drawable.ic_plus_app))
+        btnApp2.setImageDrawable(appIcon(slotPkg("slot_custom")) ?: getDrawable(R.drawable.ic_plus_app))
+    }
+
+    private fun openSlot(key: String) {
+        val p = slotPkg(key)
+        if (p == null) { pickSlotApp(key); return }
+        openAdjacent(listOf(p), null, p)
+    }
+
+    /** Tugmaga ilova tanlash (uzoq bosilganda ham). */
+    private fun pickSlotApp(key: String) {
+        val apps = launchableApps()
+        if (apps.isEmpty()) return
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(if (key == "slot_kontrakt") "Kontrakt ilovasini tanlang" else "Tugmaga ilova tanlang")
+            .setItems(apps.map { it.first }.toTypedArray()) { _, i ->
+                prefs().edit().putString(key, apps[i].second).apply()
+                refreshSlotIcons()
+                Toast.makeText(this, "Tanlandi: ${apps[i].first}. O'zgartirish uchun tugmani uzoq bosing.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Bekor qilish", null)
+            .show()
+    }
+
+    /** Ilovani Navigator o'rnida (ekranning yonida) ochish; o'rnatilmagan bo'lsa — do'kondagi sahifasi. */
+    private fun openAdjacent(pkgs: List<String>, storeId: String?, name: String) {
+        val pkg = pkgs.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+        if (pkg == null) {
+            Toast.makeText(this, "$name o'rnatilmagan", Toast.LENGTH_LONG).show()
+            if (storeId != null) try {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$storeId"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) { }
+            return
+        }
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        if (wideLayout && (Build.VERSION.SDK_INT >= 32 || inMultiWindow)) {
+            i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK)
+            waitingForSplit = !inMultiWindow
+            try { startActivity(i) } catch (e: Exception) { waitingForSplit = false }
+        } else {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { startActivity(i) } catch (e: Exception) { }
+        }
+    }
+
     /** Taksi haydovchilari uchun: Yandex Pro (Таксометр) Navigator o'rnida — ekranning yonida ochiladi. */
     private fun openTaxiAdjacent() {
         val pkg = listOf("ru.yandex.taximeter", "ru.yandex.taxi", "com.yandex.taxi")
@@ -3254,6 +3360,39 @@ class DashActivity : Activity() {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             try { startActivity(i) } catch (e: Exception) { }
         }
+    }
+
+    /** Madina holati: model, mikrofon, Bluetooth; modelni yuklab olish va ovozni sinash. */
+    private fun showMadinaPanel() {
+        val model = ModelStore.ready(this) != null
+        val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val bt = btState() == 2
+        val pr = ModelStore.progress
+        val msg = buildString {
+            append("Holati: ").append(if (voiceOn()) "yoqiq" else "o'chiq").append('\n')
+            append(if (model) "✅ Nutq modeli yuklangan" else if (pr >= 0) "⏳ Nutq modeli yuklanmoqda: $pr%" else "❌ Nutq modeli yo'q (~50 MB yuklab olish kerak)").append('\n')
+            append(if (mic) "✅ Mikrofon ruxsati bor" else "❌ Mikrofon ruxsati yo'q").append('\n')
+            append(if (bt) "✅ Mashina Bluetooth'i ulangan" else "⚠️ Mashina Bluetooth'i ulanmagan — Madina faqat mashinada tinglaydi").append('\n')
+            append(if (VoiceService.running) "✅ Madina hozir tinglayapti" else "⏸ Madina hozir tinglamayapti").append("\n\n")
+            append("Chaqirish: «Madina» yoki «Chevrolet» (masalan: «Ayim Chevrolet»)")
+        }
+        val b = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("🎙 Madina")
+            .setMessage(msg)
+            .setNegativeButton(if (voiceOn()) "O'chirish" else "Yoqish") { _, _ -> toggleVoice() }
+            .setNeutralButton("🔊 Ovozni sinash") { _, _ -> madinaSay(listOf("Labbay.")) }
+        if (!model) b.setPositiveButton("⬇️ Yuklab olish") { _, _ ->
+            Toast.makeText(this, "Nutq modeli yuklanmoqda (~50 MB). Tugagach Madina o'zi ishga tushadi.", Toast.LENGTH_LONG).show()
+            ModelStore.ensure(this) { dir ->
+                if (dir != null) {
+                    Toast.makeText(this, "✅ Madina uchun nutq modeli yuklandi", Toast.LENGTH_LONG).show()
+                    if (!voiceOn()) toggleVoice() else updateVoice()
+                } else Toast.makeText(this, "❌ Yuklab bo'lmadi — internetni tekshiring", Toast.LENGTH_LONG).show()
+            }
+        } else if (!mic) b.setPositiveButton("Mikrofon ruxsati") { _, _ ->
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 93)
+        } else b.setPositiveButton("Yopish", null)
+        b.show()
     }
 
     private fun licenseLabel(): String {
@@ -3309,6 +3448,14 @@ class DashActivity : Activity() {
 
     /** Faollashtirilmagan yoki muddati tugagan bo'lsa — kod oynasi. Tugashiga 7 kun qolsa — eslatma. */
     private fun checkLicense() {
+        // Birinchi ochilishda — oddiy sozlash ustasi (asosiy ekran, ruxsatlar)
+        if (!prefs().getBoolean("setup_done", false)) {
+            if (SetupActivity.allDone(this)) prefs().edit().putBoolean("setup_done", true).apply()
+            else {
+                try { startActivity(Intent(this, SetupActivity::class.java)) } catch (e: Exception) { }
+                return
+            }
+        }
         if (!License.valid(this)) {
             try { startActivity(Intent(this, LicenseActivity::class.java)) } catch (e: Exception) { }
             return
@@ -3806,6 +3953,20 @@ class DashActivity : Activity() {
     }
 
     private fun madinaSay(list: List<String>) = ObHavoOvoz.Ovoz.ayt(this, list, ding = false, pauza = 90L)
+
+    /** Ovozli xabar paytida YouTube ovozi 40% gacha pasayadi, keyin asliga qaytadi. */
+    private fun setupDucking() {
+        ObHavoOvoz.Ovoz.onStart = {
+            if (::web.isInitialized) web.evaluateJavascript(
+                "(function(){var v=document.querySelector('video');if(v&&!v.__avtoDuck){v.__avtoDuck=v.volume;v.volume=Math.min(v.volume,v.volume*0.4);}})()", null)
+        }
+        ObHavoOvoz.Ovoz.onEnd = {
+            if (::web.isInitialized) web.postDelayed({
+                web.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video');if(v&&v.__avtoDuck){v.volume=v.__avtoDuck;v.__avtoDuck=0;}})()", null)
+            }, 300)
+        }
+    }
 
     /** Ilovani nomi bilan topish (ruscha nomlar ham: "Камера" = "kamera"). */
     private fun openAppByName(name0: String) {

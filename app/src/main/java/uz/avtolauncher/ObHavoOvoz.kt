@@ -261,6 +261,48 @@ object ObHavoOvoz {
             gen++
             try { player?.release() } catch (e: Exception) { }
             player = null
+            finish()
+        }
+
+        /** Gap boshlanishida / tugaganda (musiqani pasaytirish va qaytarish uchun). */
+        var onStart: (() -> Unit)? = null
+        var onEnd: (() -> Unit)? = null
+        private var speaking = false
+        private var focusReq: Any? = null
+
+        private fun begin(app: Context) {
+            if (speaking) return
+            speaking = true
+            try { onStart?.invoke() } catch (e: Exception) { }
+            // Boshqa ilovalar (Yandex Musiqa va h.k.) ovozini pasaytiradi
+            try {
+                val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    val r = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .build()
+                    am.requestAudioFocus(r)
+                    focusReq = r
+                }
+            } catch (e: Exception) { }
+            focusApp = app
+        }
+
+        private var focusApp: Context? = null
+
+        private fun finish() {
+            if (!speaking) return
+            speaking = false
+            try {
+                val am = focusApp?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                val r = focusReq
+                if (am != null && r != null && android.os.Build.VERSION.SDK_INT >= 26)
+                    am.abandonAudioFocusRequest(r as android.media.AudioFocusRequest)
+            } catch (e: Exception) { }
+            focusReq = null
+            try { onEnd?.invoke() } catch (e: Exception) { }
         }
 
         /** Gaplarni aytish: avval yoqimli «ding», keyin gaplar */
@@ -269,12 +311,14 @@ object ObHavoOvoz {
             val idx = loadIndex(app)
             toxtat()
             val my = ++gen
+            begin(app)
             val delay = if (ding) Qongiroq.chal() else 0L
             h.postDelayed({ playAt(app, idx, gaplar, 0, pauza, my) }, delay)
         }
 
         private fun playAt(app: Context, idx: Map<String, String>, list: List<String>, i: Int, pauza: Long, my: Int) {
-            if (my != gen || i >= list.size) return
+            if (my != gen) return
+            if (i >= list.size) { finish(); return }
             val next = Runnable { h.postDelayed({ playAt(app, idx, list, i + 1, pauza, my) }, pauza) }
             val file = idx[key(list[i])]
             if (file == null) {
