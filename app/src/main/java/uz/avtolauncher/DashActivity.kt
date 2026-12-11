@@ -3241,6 +3241,9 @@ class DashActivity : Activity() {
         launchNavigatorAdjacent(force = false)
     }
 
+    /** Ekranni ikkiga bo'lib ochish mumkinmi (planshet va telefonlarda Android 12+, yoki allaqachon bo'lingan). */
+    private fun canSplit() = inMultiWindow || Build.VERSION.SDK_INT >= 31
+
     private fun launchNavigatorAdjacent(force: Boolean) {
         val pkg = Slots.navigatorPackage(this)
         if (pkg == null) {
@@ -3248,7 +3251,7 @@ class DashActivity : Activity() {
             return
         }
         val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
-        if (Build.VERSION.SDK_INT >= 32 || inMultiWindow) {
+        if (canSplit()) {
             i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK)
             waitingForSplit = !inMultiWindow
             try {
@@ -3368,7 +3371,7 @@ class DashActivity : Activity() {
             return
         }
         val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
-        if (wideLayout && (Build.VERSION.SDK_INT >= 32 || inMultiWindow)) {
+        if (canSplit()) {
             i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK)
             waitingForSplit = !inMultiWindow
             try { startActivity(i) } catch (e: Exception) { waitingForSplit = false }
@@ -3391,7 +3394,7 @@ class DashActivity : Activity() {
             return
         }
         val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
-        if (Build.VERSION.SDK_INT >= 32 || inMultiWindow) {
+        if (canSplit()) {
             i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK)
             waitingForSplit = !inMultiWindow
             try { startActivity(i) } catch (e: Exception) { waitingForSplit = false }

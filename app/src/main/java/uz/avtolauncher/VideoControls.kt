@@ -442,7 +442,10 @@ class VideoControls(
                 hideSheet()
                 return true
             }
-            setPanel(panel.visibility != View.VISIBLE)
+            // Tegilgan joyda YouTube'ning o'z tugmasi bo'lsa (reklamani o'tkazish, "Davom etish" va h.k.) —
+            // bosish o'sha tugmaga uzatiladi; bo'lmasa — bizning panel ochiladi/yopiladi
+            val showing = panel.visibility == View.VISIBLE
+            tapThrough(e) { clicked -> if (!clicked) setPanel(!showing) }
             return true
         }
 
@@ -457,6 +460,32 @@ class VideoControls(
         }
     })
     private val hideHint = Runnable { seekHint.visibility = View.GONE }
+
+    /** Ekrandagi nuqtani WebView sahifasidagi nuqtaga aylantirib, u yerdagi YouTube tugmasini bosadi. */
+    private fun tapThrough(e: MotionEvent, done: (Boolean) -> Unit) {
+        val w = web()
+        if (w == null || !w.isAttachedToWindow) { done(false); return }
+        val me = IntArray(2); val wl = IntArray(2)
+        getLocationOnScreen(me); w.getLocationOnScreen(wl)
+        @Suppress("DEPRECATION")
+        val sc = w.scale.takeIf { it > 0f } ?: resources.displayMetrics.density
+        val x = (e.x + me[0] - wl[0]) / sc
+        val y = (e.y + me[1] - wl[1]) / sc
+        val js = "(function(x,y){" +
+            "var sel='.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button,a[href],[role=button],ytm-button-renderer,tp-yt-paper-button,.ytp-ad-overlay-close-button';" +
+            "var best=null,ba=1e12;" +
+            "document.querySelectorAll(sel).forEach(function(el){" +
+            "  var r=el.getBoundingClientRect(); if(r.width<4||r.height<4)return;" +
+            "  if(x<r.left-4||x>r.right+4||y<r.top-4||y>r.bottom+4)return;" +
+            "  var cs=getComputedStyle(el); if(cs.visibility=='hidden'||cs.display=='none'||parseFloat(cs.opacity)<0.1)return;" +
+            "  var a=r.width*r.height; if(a>x*0+window.innerWidth*window.innerHeight*0.5)return;" +
+            "  if(a<ba){ba=a;best=el;}" +
+            "});" +
+            "if(!best)return 'no';" +
+            "try{best.click();}catch(e){return 'no';}" +
+            "return 'yes';})($x,$y)"
+        w.evaluateJavascript(js) { r -> done(r?.contains("yes") == true) }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {

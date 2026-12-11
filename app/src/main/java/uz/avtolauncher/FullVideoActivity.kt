@@ -47,6 +47,9 @@ class FullVideoActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Telefonda (kichik ekran) butun ekranli video yotiq holatda ko'rsatiladi
+        if (resources.configuration.smallestScreenWidthDp < 600)
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         val web = Link.web
         Diag.log("Video oynasi yaratildi (web=${web != null})")
         if (web == null) {

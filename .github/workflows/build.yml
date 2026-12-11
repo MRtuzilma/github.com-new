@@ -68,4 +68,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v9.5.${{ github.run_number }}" AvtoLauncher.apk --title "Avto Launcher v9.5.${{ github.run_number }}" --notes "Planshetga o'rnatish uchun AvtoLauncher.apk faylini yuklab oling." --latest
+          gh release create "v9.6.${{ github.run_number }}" AvtoLauncher.apk --title "Avto Launcher v9.6.${{ github.run_number }}" --notes "Planshetga o'rnatish uchun AvtoLauncher.apk faylini yuklab oling." --latest
