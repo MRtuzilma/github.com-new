@@ -488,7 +488,34 @@ class VideoControls(
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    /** Ikki barmoq bilan bir marta tegish (masalan, ekranni darhol qora qilish uchun). */
+    var onTwoFingerTap: (() -> Unit)? = null
+    private var twoDownAt = 0L
+    private var twoMoved = false
+    private var twoX = 0f
+    private var twoY = 0f
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> if (event.pointerCount == 2) {
+                twoDownAt = android.os.SystemClock.uptimeMillis()
+                twoMoved = false
+                twoX = event.getX(1); twoY = event.getY(1)
+            }
+            MotionEvent.ACTION_MOVE -> if (twoDownAt > 0 && event.pointerCount >= 2) {
+                if (Math.hypot((event.getX(1) - twoX).toDouble(), (event.getY(1) - twoY).toDouble()) > dp(30)) twoMoved = true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val t = twoDownAt
+                twoDownAt = 0
+                if (t > 0 && !twoMoved && event.actionMasked == MotionEvent.ACTION_UP &&
+                    android.os.SystemClock.uptimeMillis() - t < 600) {
+                    onTwoFingerTap?.invoke()
+                    return true
+                }
+            }
+        }
+        if (twoDownAt > 0) return true // ikki barmoqli tegish — boshqa harakat qilinmaydi
         gestures.onTouchEvent(event)
         return true
     }

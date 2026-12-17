@@ -513,6 +513,7 @@ class DashActivity : Activity() {
             it.onShown = { shown -> if (shown) { showVideoButtons(); updateSmallControls() } }
             it.onShrink = { backToNormal() }
             it.onSwipeBig = { enterFull() }
+            it.onTwoFingerTap = { blackOut() }
             videoClip.addView(it, VideoControls.lp())
         }
         fullHolder = findViewById(R.id.fullHolder)
@@ -863,6 +864,7 @@ class DashActivity : Activity() {
             statOverlay.visibility == View.VISIBLE -> closeStat()
             customView != null -> hideCustomView()
             clockWindow != null || clockOverlay?.visibility == View.VISIBLE -> hideClockOverlay()
+            blackView != null -> restoreFromBlack()
             mapFull -> toggleMapFull()
             expanded || expandStage != 0 -> backToNormal()
             // Bosh ekranda "Orqaga" — YouTube sahifasi orqaga ketmaydi, katta soat ko'rsatiladi
@@ -3995,6 +3997,35 @@ class DashActivity : Activity() {
     }
 
     private fun madinaSay(list: List<String>) = ObHavoOvoz.Ovoz.ayt(this, list, ding = false, pauza = 90L)
+
+    // ---- Ekranni darhol qora qilish (masalan, YHXB to'xtatganda) ----
+    private var blackView: View? = null
+    private var prevBright = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+
+    /** Ikki barmoq bilan YouTube oynasiga tegilganda: video to'xtaydi, butun ekran qora bo'ladi. Bir tegish — qaytadi. */
+    private fun blackOut() {
+        if (blackView != null) return
+        if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
+        val v = View(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { restoreFromBlack() }
+        }
+        (window.decorView as? ViewGroup)?.addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        blackView = v
+        // Ekran yorqinligi ham eng past bo'ladi
+        prevBright = window.attributes.screenBrightness
+        window.attributes = window.attributes.apply { screenBrightness = 0.01f }
+        Diag.log("Ekran qora qilindi (ikki barmoq)")
+    }
+
+    private fun restoreFromBlack() {
+        val v = blackView ?: return
+        (v.parent as? ViewGroup)?.removeView(v)
+        blackView = null
+        window.attributes = window.attributes.apply { screenBrightness = prevBright }
+    }
 
     /** Ovozli xabar paytida YouTube ovozi 40% gacha pasayadi, keyin asliga qaytadi. */
     private fun setupDucking() {
