@@ -1316,7 +1316,8 @@ class DashActivity : Activity() {
             "🛠  Ruxsatlar va sozlash" + (if (SetupActivity.allDone(this)) "" else "  ⚠️"),
             "🔊  Tezlik cheklovini ovozda aytish: " + (if (sayLimitOn()) "yoqiq" else "o'chiq"),
             "🏫  Maktab/bog'cha ogohlantirishi: " + (if (eduWarnOn()) "yoqiq" else "o'chiq"),
-            "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}"
+            "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}",
+            "🗺  Xaritani fayldan yuklash (uz.pmtiles)"
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Sozlamalar")
@@ -1363,6 +1364,7 @@ class DashActivity : Activity() {
                     14 -> prefs().edit().putBoolean("say_limit", !sayLimitOn()).apply()
                     15 -> prefs().edit().putBoolean("edu_warn", !eduWarnOn()).apply()
                     16 -> editZoneLimits()
+                    17 -> pickMapFile()
                     8 -> {
                         val on = !bgPlayEnabled()
                         prefs().edit().putBoolean("bg_play", on).apply()
@@ -1744,6 +1746,10 @@ class DashActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_MAP) {
+            if (resultCode == RESULT_OK) data?.data?.let { importMap(it) }
+            return
+        }
         if (requestCode != REQ_PICK || resultCode != RESULT_OK || data == null) return
         val slot = data.getIntExtra(AppDrawerActivity.EXTRA_SLOT, -1)
         val key = data.getStringExtra(AppDrawerActivity.EXTRA_KEY) ?: return
@@ -3997,6 +4003,46 @@ class DashActivity : Activity() {
     }
 
     private fun madinaSay(list: List<String>) = ObHavoOvoz.Ovoz.ayt(this, list, ding = false, pauza = 90L)
+
+    // ---- Xaritani fayldan yuklash (internetsiz: kompyuterdan/telefondan olingan uz.pmtiles) ----
+    private val REQ_MAP = 4771
+
+    private fun pickMapFile() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_MAP)
+            Toast.makeText(this, "uz.pmtiles faylini tanlang (odatda «Загрузки / Download» papkasida)", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Fayl tanlash oynasi ochilmadi", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importMap(uri: android.net.Uri) {
+        Toast.makeText(this, "🗺 Xarita yuklanmoqda…", Toast.LENGTH_SHORT).show()
+        val app = applicationContext
+        Thread({
+            var ok = false
+            var msg = "❌ Bu xarita fayli emas (uz.pmtiles kerak)"
+            try {
+                val hasMap = UzTiles.path != null
+                val dst = java.io.File(app.filesDir, if (hasMap) "uz.pmtiles.new" else "uz.pmtiles")
+                val tmp = java.io.File(app.filesDir, "uz.pmtiles.import")
+                app.contentResolver.openInputStream(uri)?.use { i -> tmp.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
+                val head = ByteArray(7)
+                java.io.RandomAccessFile(tmp, "r").use { it.readFully(head) }
+                if (String(head) == "PMTiles" && tmp.length() > 1_000_000) {
+                    dst.delete()
+                    ok = tmp.renameTo(dst)
+                    msg = if (hasMap) "✅ Xarita saqlandi — launcher qayta ochilganda ishlatiladi"
+                    else "✅ Xarita yuklandi (${tmp.length() / 1048576} MB) — bir daqiqa ichida ko'rinadi"
+                } else tmp.delete()
+                Diag.log("Xarita fayldan: $msg")
+            } catch (e: Exception) {
+                msg = "❌ Xarita yuklanmadi: ${e.message}"
+            }
+            runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        }, "map-import").start()
+    }
 
     // ---- Ekranni darhol qora qilish (masalan, YHXB to'xtatganda) ----
     private var blackView: View? = null
