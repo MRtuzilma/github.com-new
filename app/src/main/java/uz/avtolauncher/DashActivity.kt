@@ -516,6 +516,10 @@ class DashActivity : Activity() {
             it.onTwoFingerTap = { blackOut() }
             videoClip.addView(it, VideoControls.lp())
         }
+        offline = OfflinePlayer(this).also {
+            it.onState = { updatePlayIcon() }
+            videoClip.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         fullHolder = findViewById(R.id.fullHolder)
         infoSwipe = findViewById(R.id.infoSwipe)
         topRow = findViewById(R.id.topRow)
@@ -768,6 +772,8 @@ class DashActivity : Activity() {
     }
 
     override fun onDestroy() {
+        try { netCb?.let { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } } catch (e: Exception) { }
+        if (::offline.isInitialized) offline.stop()
         try { lmap?.destroy() } catch (e: Throwable) { }
         Trip.flush(applicationContext)
         if (webAway) FullVideoActivity.Link.close()
@@ -877,6 +883,8 @@ class DashActivity : Activity() {
 
     private var clockOverlay: FrameLayout? = null
     private var dashControls: VideoControls? = null
+    private lateinit var offline: OfflinePlayer
+    private fun offOn() = ::offline.isInitialized && offline.active
 
     /**
      * Kichik oynada ham YouTube ilovasidagidek boshqaruv: birinchi tegishda tugmalar chiqadi,
@@ -902,6 +910,7 @@ class DashActivity : Activity() {
 
     private fun updateSmallControls() {
         val c = dashControls ?: return
+        if (offOn()) { if (c.visibility == View.VISIBLE) c.setActive(false); return }
         if (!::web.isInitialized) return
         if (expandStage != 0 || webAway) {
             c.allowSheet = true
@@ -1251,6 +1260,7 @@ class DashActivity : Activity() {
         SpeedZone.init(this)
         UzTiles.ensure(this)
         setupDucking()
+        watchNetwork()
         // Madina modeli bo'lmasa — internet borida oldindan yuklab qo'yiladi
         if (voiceOn() && ModelStore.ready(this) == null) root.postDelayed(modelRetry, 15_000)
         for (b in arrayOf(btnBt, btnBtTrip)) {
@@ -1317,7 +1327,8 @@ class DashActivity : Activity() {
             "🔊  Tezlik cheklovini ovozda aytish: " + (if (sayLimitOn()) "yoqiq" else "o'chiq"),
             "🏫  Maktab/bog'cha ogohlantirishi: " + (if (eduWarnOn()) "yoqiq" else "o'chiq"),
             "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}",
-            "🗺  Xaritani fayldan yuklash (uz.pmtiles)"
+            "🗺  Xaritani fayldan yuklash (uz.pmtiles)",
+            "🎞  Internetsiz videolar (AvtoVideo papkasi)"
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Sozlamalar")
@@ -1365,6 +1376,7 @@ class DashActivity : Activity() {
                     15 -> prefs().edit().putBoolean("edu_warn", !eduWarnOn()).apply()
                     16 -> editZoneLimits()
                     17 -> pickMapFile()
+                    18 -> showOfflinePanel()
                     8 -> {
                         val on = !bgPlayEnabled()
                         prefs().edit().putBoolean("bg_play", on).apply()
@@ -2540,6 +2552,7 @@ class DashActivity : Activity() {
      * u yerdan alohida to'liq ekranli oyna ochiladi. Yopilganda video joyiga qaytadi.
      */
     private fun enterFull() {
+        if (offOn()) return // internetsiz pleyer launcher oynasida ishlaydi
         Diag.log("Butun ekranga o'tish so'raldi (bosqich=$expandStage, webAway=$webAway, bo'lingan=$inMultiWindow)")
         if (webAway) return
         withPlayingState { playing ->
@@ -2900,11 +2913,12 @@ class DashActivity : Activity() {
     }
 
     private fun updatePlayIcon() {
-        val playing = if (ytIsTarget()) ytPlaying else localPlaying
+        val playing = if (offOn()) offline.playing else if (ytIsTarget()) ytPlaying else localPlaying
         btnPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
     }
 
     private fun mediaPlayPause() {
+        if (offOn()) { offline.toggle(); return }
         if (ytIsTarget()) {
             web.evaluateJavascript(YT_TOGGLE_JS) { r ->
                 if (r == "\"none\"") {
@@ -2924,6 +2938,7 @@ class DashActivity : Activity() {
     }
 
     private fun mediaNext() {
+        if (offOn()) { offline.next(); return }
         if (ytIsTarget()) web.evaluateJavascript(YT_NEXT_JS, null)
         else {
             lastSource = "other"
@@ -2933,6 +2948,7 @@ class DashActivity : Activity() {
     }
 
     private fun mediaPrev() {
+        if (offOn()) { offline.prev(); return }
         if (ytIsTarget()) web.evaluateJavascript(YT_PREV_JS, null)
         else {
             lastSource = "other"
@@ -2962,8 +2978,8 @@ class DashActivity : Activity() {
         BgPlayService.control = { a ->
             runOnUiThread {
                 when (a) {
-                    BgPlayService.ACTION_PREV -> web.evaluateJavascript(YT_PREV_JS, null)
-                    BgPlayService.ACTION_NEXT -> web.evaluateJavascript(YT_NEXT_JS, null)
+                    BgPlayService.ACTION_PREV -> if (offOn()) offline.prev() else web.evaluateJavascript(YT_PREV_JS, null)
+                    BgPlayService.ACTION_NEXT -> if (offOn()) offline.next() else web.evaluateJavascript(YT_NEXT_JS, null)
                     BgPlayService.ACTION_TOGGLE -> if (ytPlaying) ytPause() else ytPlay()
                     BgPlayService.ACTION_STOP -> {
                         ytPause()
@@ -3006,11 +3022,13 @@ class DashActivity : Activity() {
                     return super.onMediaButtonEvent(mediaButtonIntent)
                 }
                 override fun onSkipToNext() {
+                    if (offOn()) { offline.next(); return }
                     lastSource = "yt"
                     web.evaluateJavascript(YT_NEXT_JS, null)
                 }
 
                 override fun onSkipToPrevious() {
+                    if (offOn()) { offline.prev(); return }
                     lastSource = "yt"
                     web.evaluateJavascript(YT_PREV_JS, null)
                 }
@@ -3022,11 +3040,13 @@ class DashActivity : Activity() {
     }
 
     private fun ytPlay() {
+        if (offOn()) { offline.resume(); return }
         lastSource = "yt"
         web.evaluateJavascript(YT_PLAY_JS, null)
     }
 
     private fun ytPause() {
+        if (offOn()) { offline.pause(); return }
         web.evaluateJavascript(YT_PAUSE_JS, null)
     }
 
@@ -4004,6 +4024,82 @@ class DashActivity : Activity() {
 
     private fun madinaSay(list: List<String>) = ObHavoOvoz.Ovoz.ayt(this, list, ding = false, pauza = 90L)
 
+    // ---- Internetsiz pleyer: internet uzilsa AvtoVideo papkasidan qo'yadi ----
+    private fun offlineAuto() = prefs().getBoolean("offline_auto", true)
+    private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
+    private var manualOffline = false
+
+    private val goOffline = Runnable {
+        if (!offlineAuto() || offOn() || webAway || !SetupActivity.mediaOk(this)) return@Runnable
+        if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
+        if (offline.start()) {
+            manualOffline = false
+            dashControls?.setActive(false)
+            Diag.log("Internet yo'q — AvtoVideo papkasidan qo'yilmoqda")
+            Toast.makeText(this, "📴 Internet yo'q — AvtoVideo'dagi videolar qo'yildi", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun goOnline() {
+        handler.removeCallbacks(goOffline)
+        if (!offOn() || manualOffline) return
+        offline.stop()
+        Diag.log("Internet qaytdi — YouTube")
+        Toast.makeText(this, "🌐 Internet qaytdi — YouTube", Toast.LENGTH_SHORT).show()
+        if (::web.isInitialized) handler.postDelayed({ web.evaluateJavascript(YT_PLAY_JS, null) }, 1500)
+    }
+
+    private fun netValid(): Boolean = try {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } catch (e: Exception) { true }
+
+    private fun onNetChanged() {
+        if (netValid()) goOnline()
+        else if (!offOn()) { handler.removeCallbacks(goOffline); handler.postDelayed(goOffline, 8000) }
+    }
+
+    private fun watchNetwork() {
+        try {
+            val cm = getSystemService(android.net.ConnectivityManager::class.java)
+            val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(n: android.net.Network, c: android.net.NetworkCapabilities) { runOnUiThread { onNetChanged() } }
+                override fun onLost(n: android.net.Network) { runOnUiThread { onNetChanged() } }
+                override fun onAvailable(n: android.net.Network) { runOnUiThread { onNetChanged() } }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            netCb = cb
+            handler.postDelayed({ onNetChanged() }, 10_000)
+        } catch (e: Exception) { }
+    }
+
+    /** Sozlamalar: internetsiz videolar. */
+    private fun showOfflinePanel() {
+        val ok = SetupActivity.mediaOk(this)
+        val n = if (ok) offline.scan(this).size else -1
+        val msg = buildString {
+            append("Internet uzilganda launcher YouTube o'rniga planshetdagi «AvtoVideo» papkasidagi video va qo'shiqlarni qo'yadi. Internet qaytganda — yana YouTube.\n\n")
+            append("Fayllarni joylash: planshet xotirasida «AvtoVideo» nomli papka oching (yoki Download/AvtoVideo) va MP4 / MP3 fayllarni shu yerga tashlang.\n\n")
+            append(if (!ok) "❌ Videolarni o'qish ruxsati yo'q" else "📁 Topilgan fayllar: $n ta").append('\n')
+            append("Avtomatik: ").append(if (offlineAuto()) "yoqiq" else "o'chiq")
+        }
+        val b = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("🎞 Internetsiz videolar")
+            .setMessage(msg)
+            .setNegativeButton(if (offlineAuto()) "Avtomatikni o'chirish" else "Avtomatikni yoqish") { _, _ ->
+                prefs().edit().putBoolean("offline_auto", !offlineAuto()).apply()
+            }
+        if (!ok) b.setPositiveButton("Ruxsat berish") { _, _ -> requestPermissions(SetupActivity.mediaPerms(), 95) }
+        else if (offOn()) b.setPositiveButton("To'xtatish (YouTube'ga)") { _, _ -> manualOffline = false; offline.stop() }
+        else b.setPositiveButton("▶ Hozir qo'yish") { _, _ ->
+            if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
+            if (offline.start()) { manualOffline = true; dashControls?.setActive(false) }
+            else Toast.makeText(this, "AvtoVideo papkasida fayl topilmadi", Toast.LENGTH_LONG).show()
+        }
+        b.show()
+    }
+
     // ---- Xaritani fayldan yuklash (internetsiz: kompyuterdan/telefondan olingan uz.pmtiles) ----
     private val REQ_MAP = 4771
 
@@ -4052,6 +4148,7 @@ class DashActivity : Activity() {
     private fun blackOut() {
         if (blackView != null) return
         if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
+        if (offOn()) offline.pause()
         val v = View(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             isClickable = true

@@ -39,6 +39,12 @@ class SetupActivity : Activity() {
 
         private fun perm(c: Context, p: String) = c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
+        fun mediaPerms(): Array<String> = if (Build.VERSION.SDK_INT >= 33)
+            arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+        else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+        fun mediaOk(c: Context) = mediaPerms().all { perm(c, it) }
+
         /** Hamma muhim sozlamalar bajarilganmi. */
         fun allDone(c: Context) = steps().all { it.done(c) }
 
@@ -67,6 +73,9 @@ class SetupActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 33) l.add(Step("🔔 Bildirishnomalar", "Fonda musiqa va Madina ishlashi uchun", {
                 perm(it, Manifest.permission.POST_NOTIFICATIONS)
             }) { a -> a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4) })
+            l.add(Step("🎞 Videolar va qo'shiqlar", "Internet yo'q paytda AvtoVideo papkasidan qo'yish", { mediaOk(it) }) { a ->
+                a.requestPermissions(mediaPerms(), 5)
+            })
             l.add(Step("🪟 Boshqa ilovalar ustida", "Katta soat va YouTube Navigator ustida", {
                 Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(it)
             }) { a ->
