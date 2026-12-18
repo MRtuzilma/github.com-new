@@ -2552,6 +2552,7 @@ class DashActivity : Activity() {
      * u yerdan alohida to'liq ekranli oyna ochiladi. Yopilganda video joyiga qaytadi.
      */
     private fun enterFull() {
+        restoreFromBlack()
         if (offOn()) return // internetsiz pleyer launcher oynasida ishlaydi
         Diag.log("Butun ekranga o'tish so'raldi (bosqich=$expandStage, webAway=$webAway, bo'lingan=$inMultiWindow)")
         if (webAway) return
@@ -4140,34 +4141,28 @@ class DashActivity : Activity() {
         }, "map-import").start()
     }
 
-    // ---- Ekranni darhol qora qilish (masalan, YHXB to'xtatganda) ----
+    // ---- Ikki barmoq: video o'rniga ekvalayzer (ovoz davom etadi) ----
     private var blackView: View? = null
-    private var prevBright = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 
-    /** Ikki barmoq bilan YouTube oynasiga tegilganda: video to'xtaydi, butun ekran qora bo'ladi. Bir tegish — qaytadi. */
+    /** Ikki barmoq bilan YouTube oynasiga tegilganda: video yashiriladi, o'rnida ekvalayzer o'ynaydi. */
     private fun blackOut() {
         if (blackView != null) return
-        if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
-        if (offOn()) offline.pause()
-        val v = View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { restoreFromBlack() }
+        val eq = EqualizerView(this).apply {
+            playing = { if (offOn()) offline.playing else ytPlaying }
+            onExit = { restoreFromBlack() }
+            onToggle = { mediaPlayPause() }
+            onNext = { mediaNext() }
+            onPrev = { mediaPrev() }
         }
-        (window.decorView as? ViewGroup)?.addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        blackView = v
-        // Ekran yorqinligi ham eng past bo'ladi
-        prevBright = window.attributes.screenBrightness
-        window.attributes = window.attributes.apply { screenBrightness = 0.01f }
-        Diag.log("Ekran qora qilindi (ikki barmoq)")
+        videoClip.addView(eq, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        blackView = eq
+        Diag.log("Ekvalayzer rejimi (ikki barmoq)")
     }
 
     private fun restoreFromBlack() {
         val v = blackView ?: return
         (v.parent as? ViewGroup)?.removeView(v)
         blackView = null
-        window.attributes = window.attributes.apply { screenBrightness = prevBright }
     }
 
     /** Ovozli xabar paytida YouTube ovozi 40% gacha pasayadi, keyin asliga qaytadi. */
