@@ -9,6 +9,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Outline
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.util.TypedValue
+import kotlin.math.abs
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -598,6 +604,7 @@ class DashActivity : Activity() {
         btnApp2.setOnClickListener { openSlot("slot_custom") }
         btnApp2.setOnLongClickListener { pickSlotApp("slot_custom"); true }
         refreshSlotIcons()
+        setupInfoCells()
         clockCard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clockCard.post { layoutSideButtons() } }
         btnRestore = findViewById(R.id.btnRestore)
         btnRestoreNav = findViewById(R.id.btnRestoreNav)
@@ -1230,11 +1237,8 @@ class DashActivity : Activity() {
         videoCard.setPadding(cm + dp(6), cm + dp(6), cm + dp(6), cm + dp(6))
         // Burchaklar niqob bilan yumaloqlanadi (clip qilinmaydi — video silliq ishlaydi)
         findViewById<CornerMaskView>(R.id.videoMask).setColor(pal.surface)
-        btnNav.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
         btnNav.imageTintList = LauncherTheme.tint(pal.accent)
-        btnTaxi.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
         btnTaxi.imageTintList = LauncherTheme.tint(0xFFFFC107.toInt())
-        for (b in listOf(btnWb, btnApp1, btnApp2)) b.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
         findViewById<ImageButton>(R.id.btnClock).apply {
             background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
             imageTintList = LauncherTheme.tint(pal.accent)
@@ -1269,7 +1273,6 @@ class DashActivity : Activity() {
         }
         buildTripStats()
         volumeOverlay.setPalette(pal)
-        compassWell.background = neu(NeuDrawable.OVAL, 0, 3f, NeuDrawable.INSET)
 
         // Tugmalar — bo'rtgan, bosilganda ichkariga botadi
         for (b in arrayOf(btnPrev, btnNext)) {
@@ -1278,7 +1281,6 @@ class DashActivity : Activity() {
         }
         btnPlay.background = neu(NeuDrawable.OVAL, 0, 5f, NeuDrawable.BUTTON, highlight = true)
         btnPlay.imageTintList = LauncherTheme.tint(pal.accent)
-        btnTheme.background = neu(NeuDrawable.OVAL, 0, 3.5f, NeuDrawable.BUTTON)
         btnTheme.imageTintList = LauncherTheme.tint(pal.textDim)
         findViewById<View>(R.id.dockDivider).setBackgroundColor(LauncherTheme.withAlpha(pal.shadowDark, 0x90))
 
@@ -1295,13 +1297,7 @@ class DashActivity : Activity() {
         bigStat.setPalette(pal)
         statTitle.setTextColor(pal.text)
         statSub.setTextColor(pal.textDim)
-        for (chip in arrayOf(batteryChip, statusText, wifiChip, btChip)) {
-            val d = dpf(2.5f)
-            val m = NeuDrawable.margin(d).toInt()
-            chip.background = NeuDrawable(pal, NeuDrawable.RECT, dpf(15f), d, NeuDrawable.INSET)
-            chip.setPadding(m + dp(8), 0, m + dp(8), 0)
-            chip.setTextColor(pal.text)
-        }
+        styleInfoCard()
         gpsHint.setTextColor(pal.textDim)
 
         buildDock()
@@ -1937,18 +1933,22 @@ class DashActivity : Activity() {
         val vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max
         // Batareya
         batteryChip.text = if (batteryPct >= 0) "$batteryPct%" else "—"
+        chipFrac(batteryChip, if (batteryPct >= 0) batteryPct / 100f else 0f, batteryColor())
         chipIcon(batteryChip, if (batteryCharging) R.drawable.ic_battery_charging else R.drawable.ic_battery, batteryColor())
         // Ovoz
         statusText.text = "$vol%"
+        chipFrac(statusText, vol / 100f, pal.accent)
         chipIcon(statusText, R.drawable.ic_volume, if (vol == 0) pal.textDim else pal.accent)
         // Wi-Fi
         val wifi = wifiConnected()
-        wifiChip.text = "" // faqat belgi — ixcham
+        wifiChip.text = "Wi-Fi"
+        chipFrac(wifiChip, if (wifi) 1f else 0f, pal.accent)
         chipIcon(wifiChip, if (wifi) R.drawable.ic_wifi else R.drawable.ic_wifi_off, if (wifi) pal.accent else pal.textDim)
         // Bluetooth
         val bt = btState()
         btConnectedCache = bt == 2
-        btChip.text = ""
+        btChip.text = "BT"
+        chipFrac(btChip, when (bt) { 2 -> 1f; 1 -> 0.5f; else -> 0f }, 0xFF3AA8FF.toInt())
         btChip.contentDescription = when (bt) { 2 -> "Bluetooth ulangan"; 1 -> "Bluetooth yoqiq"; else -> "Bluetooth o'chiq" }
         chipIcon(btChip, if (bt == 2) R.drawable.ic_bt_connected else R.drawable.ic_bt, if (bt == 2) pal.accent else pal.textDim)
         if (statMode.isNotEmpty()) updateStat()
@@ -3325,35 +3325,124 @@ class DashActivity : Activity() {
         } catch (e: Exception) { emptyList() }
     }
 
-    /**
-     * Soat kartasining chetidagi tugmalar (chapda: Navigator, taksi, WB; o'ngda: sozlamalar, antiradar, +)
-     * Wi-Fi/ovoz qatoridan yuqorida bir tekis joylashadi; joy yetmasa — kichrayadi (ustma-ust tushmaydi).
-     */
-    private fun layoutSideButtons() {
-        val chipRow = (findViewById<View>(R.id.wifiChip)?.parent as? View) ?: return
-        if (clockCard.height == 0 || chipRow.height == 0) return
-        val a = IntArray(2); val b = IntArray(2)
-        chipRow.getLocationInWindow(a); clockCard.getLocationInWindow(b)
-        val chipTop = a[1] - b[1]
-        val top = dp(6)
-        val avail = (if (chipTop > dp(60)) chipTop else clockCard.height) - top - dp(4)
-        var size = dp(44)
-        var step = minOf(dp(52), (avail - size) / 2)
-        if (step < size + dp(3)) {
-            size = ((avail - dp(6)) / 3).coerceIn(dp(28), dp(44))
-            step = (avail - size) / 2
+    // ---- Soat kartasi: tepada chapda katta soat, o'ngda ob-havo, o'rtada holat tugmalari, pastda 6 tugma ----
+    // Ikki ko'rinish: 0 — "Shisha", 1 — "Gradient soat". O'ngga surish — Gradient, chapga — Shisha.
+    private val cellIds = intArrayOf(R.id.cell0, R.id.cell1, R.id.cell2, R.id.cell3, R.id.cell4, R.id.cell5)
+    private val cellLblIds = intArrayOf(R.id.cellLbl0, R.id.cellLbl1, R.id.cellLbl2, R.id.cellLbl3, R.id.cellLbl4, R.id.cellLbl5)
+    private fun infoStyle() = getSharedPreferences("dash", MODE_PRIVATE).getInt("info_style", 0)
+
+    private fun cellButtons() = listOf(btnNav, btnTaxi, btnWb, btnTheme, btnApp1, btnApp2)
+
+    private fun cellColors() = intArrayOf(pal.accent, 0xFFF5C518.toInt(), 0xFFE14BB8.toInt(),
+        LauncherTheme.withAlpha(pal.text, 0xB0), 0xFF3AD29F.toInt(), 0xFF3AA8FF.toInt())
+
+    private fun setupInfoCells() {
+        val btns = cellButtons()
+        cellIds.forEachIndexed { i, id ->
+            val cell = findViewById<View>(id)
+            cell.setOnClickListener { btns[i].performClick() }
+            cell.setOnLongClickListener { btns[i].performLongClick() }
         }
-        val cols = listOf(listOf(btnNav, btnTaxi, btnWb), listOf(btnTheme, btnApp1, btnApp2))
-        for (col in cols) col.forEachIndexed { i, v ->
-            val lp = v.layoutParams as? FrameLayout.LayoutParams ?: return@forEachIndexed
-            val t = top + i * step
-            if (lp.width != size || lp.height != size || lp.topMargin != t) {
-                lp.width = size; lp.height = size; lp.topMargin = t
-                val pad = (size * 0.2f).toInt()
-                v.setPadding(pad, pad, pad, pad)
-                v.layoutParams = lp
+        (clockCard as? SwipeFrame)?.onSwipe = { dir -> switchInfoStyle(if (dir < 0) 1 else 0) }
+    }
+
+    private fun switchInfoStyle(to: Int) {
+        val inner = findViewById<View>(R.id.clockInner)
+        if (to == infoStyle()) {
+            // Shu ko'rinishda turibdi — yengil "tebranish"
+            inner.animate().translationX(if (to == 1) -dpf(14f) else dpf(14f)).setDuration(90)
+                .withEndAction { inner.animate().translationX(0f).setDuration(160).start() }.start()
+            return
+        }
+        getSharedPreferences("dash", MODE_PRIVATE).edit().putInt("info_style", to).apply()
+        val off = clockCard.width * 0.25f * (if (to == 1) 1 else -1)
+        inner.animate().translationX(off).alpha(0f).setDuration(130).withEndAction {
+            styleInfoCard()
+            updateChips()
+            inner.translationX = -off
+            inner.animate().translationX(0f).alpha(1f).setDuration(200).start()
+        }.start()
+        Diag.log("Soat kartasi ko'rinishi: " + (if (to == 1) "Gradient" else "Shisha"))
+    }
+
+    private fun chipFrac(chip: TextView, f: Float, color: Int) {
+        (chip.background as? CellBg)?.let { it.frac = f; it.stripe = color }
+    }
+
+    /** Ko'rinishga qarab fonlar, shriftlar, yozuvlar. */
+    private fun styleInfoCard() {
+        val st = infoStyle()
+        val d = resources.displayMetrics.density
+        val btns = cellButtons()
+        val colors = cellColors()
+        cellIds.forEachIndexed { i, id ->
+            val cell = findViewById<View>(id)
+            cell.background = CellBg(pal, 16 * d, d).apply { style = st; stripe = colors[i] }
+            findViewById<TextView>(cellLblIds[i]).apply {
+                visibility = if (st == 0) View.VISIBLE else View.GONE
+                setTextColor(LauncherTheme.withAlpha(pal.text, 0xC8))
             }
+            btns[i].background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(LauncherTheme.withAlpha(pal.accent, 0x40)), null,
+                android.graphics.drawable.GradientDrawable().apply { cornerRadius = 14 * d; setColor(Color.WHITE) })
         }
+        for (chip in arrayOf(wifiChip, btChip, batteryChip, statusText)) {
+            val old = chip.background as? CellBg
+            chip.background = CellBg(pal, (if (st == 0) 18 else 11) * d, d).apply {
+                style = st; frac = if (st == 1) (old?.frac?.takeIf { it >= 0 } ?: 0f) else -1f
+                stripe = old?.stripe ?: pal.accent
+            }
+            chip.setPadding(dp(4), 0, dp(4), if (st == 1) dp(7) else 0)
+            chip.setTextColor(pal.text)
+            chip.typeface = Typeface.create(if (st == 1) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        }
+        val time = findViewById<TextClock>(R.id.timeClock)
+        time.typeface = Typeface.create(if (st == 1) "sans-serif-medium" else "sans-serif-light", Typeface.NORMAL)
+        time.letterSpacing = if (st == 1) -0.03f else -0.02f
+        time.paint.shader = null
+        findViewById<TextView>(R.id.dateClock).setTextColor(if (st == 1) LauncherTheme.withAlpha(pal.text, 0xCC) else pal.accent)
+        findViewById<View>(R.id.btnRow).layoutParams = findViewById<View>(R.id.btnRow).layoutParams
+        clockCard.post { layoutSideButtons() }
+    }
+
+    /** O'lchamlar kartaga moslanadi: soat qancha joy bo'lsa shuncha katta, hech narsa ustma-ust tushmaydi. */
+    private fun layoutSideButtons() {
+        if (clockCard.width == 0) return
+        val st = infoStyle()
+        val W = clockCard.width - clockCard.paddingLeft - clockCard.paddingRight
+        val H = clockCard.height - clockCard.paddingTop - clockCard.paddingBottom
+        if (W <= 0 || H <= 0) return
+        val chipRow = findViewById<View>(R.id.chipRow)
+        val btnRow = findViewById<View>(R.id.btnRow)
+        val chipH = (H * 0.14f).toInt().coerceIn(dp(28), dp(40))
+        val btnH = (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(42), dp(80))
+        fun setH(v: View, h: Int) { val lp = v.layoutParams; if (lp.height != h) { lp.height = h; v.layoutParams = lp } }
+        setH(chipRow, chipH); setH(btnRow, btnH)
+        // Belgilar o'lchami
+        for (b in cellButtons()) {
+            val pad = ((btnH - (if (st == 0) dp(16) else 0)) * 0.2f).toInt().coerceAtLeast(dp(4))
+            if (b.paddingTop != pad) b.setPadding(pad, pad, pad, pad)
+        }
+        val chipTs = (chipH * 0.36f / resources.displayMetrics.scaledDensity).coerceIn(10f, 14f)
+        for (c in arrayOf(wifiChip, btChip, batteryChip, statusText)) if (abs(c.textSize / resources.displayMetrics.scaledDensity - chipTs) > 0.3f) c.textSize = chipTs
+        // Soat: tepadagi bo'sh joyga sig'adigan eng katta o'lcham
+        val topH = H - chipH - btnH - dp(14)
+        val weather = findViewById<View>(R.id.weatherBox)
+        val weatherW = if (weather.width > 0) weather.width else dp(90)
+        val time = findViewById<TextClock>(R.id.timeClock)
+        val date = findViewById<TextView>(R.id.dateClock)
+        val byH = topH / 1.32f
+        val byW = (W - weatherW - dp(10)) / 2.7f
+        val ts = minOf(byH, byW).coerceAtLeast(dpf(26f))
+        if (abs(time.textSize - ts) > 1.5f) time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
+        val ds = (ts * 0.19f).coerceIn(dpf(11f), dpf(20f))
+        if (abs(date.textSize - ds) > 1f) date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
+        // Gradient soat: oqdan rang tusiga
+        if (st == 1) time.post {
+            val w = time.paint.measureText("00:00").coerceAtLeast(1f)
+            time.paint.shader = LinearGradient(0f, 0f, w, 0f, pal.text, pal.accent, Shader.TileMode.CLAMP)
+            time.invalidate()
+        } else if (time.paint.shader != null) { time.paint.shader = null; time.invalidate() }
     }
 
     private fun refreshSlotIcons() {
@@ -3361,6 +3450,17 @@ class DashActivity : Activity() {
         btnWb.setImageDrawable(appIcon(wb) ?: getDrawable(R.drawable.ic_taxi)?.mutate()?.apply { setTint(0xFFCB11AB.toInt()) })
         btnApp1.setImageDrawable(appIcon(slotPkg("slot_kontrakt")) ?: getDrawable(R.drawable.ic_plus_app))
         btnApp2.setImageDrawable(appIcon(slotPkg("slot_custom")) ?: getDrawable(R.drawable.ic_plus_app))
+        findViewById<TextView>(R.id.cellLbl2)?.text = "WB Taksi"
+        findViewById<TextView>(R.id.cellLbl4)?.text = appLabel(slotPkg("slot_kontrakt")) ?: "ContraCam"
+        findViewById<TextView>(R.id.cellLbl5)?.text = appLabel(slotPkg("slot_custom")) ?: "Qo'shish"
+    }
+
+    private fun appLabel(pkg: String?): String? {
+        if (pkg == null) return null
+        return try {
+            val l = packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            if (l.length > 11) l.take(10) + "…" else l
+        } catch (e: Exception) { null }
     }
 
     private fun openSlot(key: String) {
@@ -4149,6 +4249,7 @@ class DashActivity : Activity() {
         if (blackView != null) return
         val eq = EqualizerView(this).apply {
             playing = { if (offOn()) offline.playing else ytPlaying }
+            accent = pal.accent
             onExit = { restoreFromBlack() }
             onToggle = { mediaPlayPause() }
             onNext = { mediaNext() }

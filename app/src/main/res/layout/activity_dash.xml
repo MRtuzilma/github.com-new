@@ -147,233 +147,356 @@
                     </FrameLayout>
 
                     <!-- Soat, ob-havo, kompas -->
-                    <FrameLayout
+                    <uz.avtolauncher.SwipeFrame
                         android:id="@+id/clockCard"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1">
 
-                        <!-- Ichki tarkib: sig'masa FitLayout uni butunligicha kichraytiradi (hech narsa kesilmaydi) -->
-                        <uz.avtolauncher.FitLayout
-                            android:id="@+id/clockFit"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent">
-
+                        <!-- Tepada: chapda katta soat, o'ngda kichik ob-havo; o'rtada holat tugmalari; pastda 6 ta tugma -->
                         <LinearLayout
                             android:id="@+id/clockInner"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_horizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
                             android:orientation="vertical">
 
-                            <TextClock
-                                android:id="@+id/timeClock"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-thin"
-                                android:format12Hour="HH:mm"
-                                android:format24Hour="HH:mm"
-                                android:includeFontPadding="false"
-                                android:textSize="54sp" />
+                        <FrameLayout
+                            android:id="@+id/infoTop"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1">
 
-                            <TextView
-                                android:id="@+id/dateClock"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-medium"
-                                android:letterSpacing="0.04"
-                                android:maxLines="1"
-                                android:textSize="13sp" />
-
-                            <!-- Ob-havo va kompas — bitta qatorda -->
                             <LinearLayout
+                                android:id="@+id/clockBox"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
+                                android:layout_gravity="top|start"
+                                android:orientation="vertical">
 
-                                <TextView
-                                    android:id="@+id/weatherIcon"
+                                <TextClock
+                                    android:id="@+id/timeClock"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="🌡"
-                                    android:textSize="20sp" />
-
-                                <TextView
-                                    android:id="@+id/weatherTemp"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="4dp"
                                     android:fontFamily="sans-serif-light"
-                                    android:text="—"
-                                    android:textSize="22sp" />
+                                    android:format12Hour="HH:mm"
+                                    android:format24Hour="HH:mm"
+                                    android:includeFontPadding="false"
+                                    android:maxLines="1"
+                                    android:textSize="72sp" />
+
+                                <TextView
+                                    android:id="@+id/dateClock"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:maxLines="1"
+                                    android:textSize="14sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/weatherBox"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="top|end"
+                                android:layout_marginTop="4dp"
+                                android:gravity="end"
+                                android:orientation="vertical">
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+                                    <TextView
+                                        android:id="@+id/weatherIcon"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="🌡"
+                                        android:textSize="16sp" />
+                                    <TextView
+                                        android:id="@+id/weatherTemp"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="4dp"
+                                        android:fontFamily="sans-serif-medium"
+                                        android:text="—"
+                                        android:textSize="18sp" />
+                                </LinearLayout>
 
                                 <TextView
                                     android:id="@+id/weatherDesc"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="5dp"
                                     android:maxLines="1"
-                                    android:textSize="12sp" />
+                                    android:textSize="11sp" />
 
-                                <FrameLayout
-                                    android:id="@+id/compassWell"
-                                    android:layout_width="32dp"
-                                    android:layout_height="32dp"
-                                    android:layout_marginStart="12dp">
-
-                                    <ImageView
-                                        android:id="@+id/compassArrow"
-                                        android:layout_width="14dp"
-                                        android:layout_height="14dp"
-                                        android:layout_gravity="center"
-                                        android:importantForAccessibility="no"
-                                        android:src="@drawable/ic_navigation" />
-
-                        <ImageButton
-                            android:id="@+id/btnClock"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_gravity="top|start"
-                            android:layout_marginStart="6dp"
-                            android:layout_marginTop="58dp"
-                            android:contentDescription="soat"
-                            android:padding="12dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_clock" />
-                                </FrameLayout>
-
-                                <TextView
-                                    android:id="@+id/compassText"
+                                <LinearLayout
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="5dp"
-                                    android:maxLines="1"
-                                    android:text="—"
-                                    android:textSize="12sp" />
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+                                    <FrameLayout
+                                        android:id="@+id/compassWell"
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp">
+                                        <ImageView
+                                            android:id="@+id/compassArrow"
+                                            android:layout_width="11dp"
+                                            android:layout_height="11dp"
+                                            android:layout_gravity="center"
+                                            android:importantForAccessibility="no"
+                                            android:src="@drawable/ic_navigation" />
+                                    </FrameLayout>
+                                    <TextView
+                                        android:id="@+id/compassText"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="2dp"
+                                        android:maxLines="1"
+                                        android:text="—"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
                             </LinearLayout>
 
-                            <!-- Holat tugmachalari: Wi-Fi, Bluetooth, batareya, ovoz — bitta ixcham qatorda -->
+                            <ImageButton
+                                android:id="@+id/btnClock"
+                                android:layout_width="1dp"
+                                android:layout_height="1dp"
+                                android:contentDescription="soat"
+                                android:visibility="gone" />
+                        </FrameLayout>
+
+                        <!-- Holat tugmalari: Wi-Fi, Bluetooth, batareya, ovoz -->
+                        <LinearLayout
+                            android:id="@+id/chipRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="36dp"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+                            <TextView
+                                android:id="@+id/wifiChip"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="0dp"
+                                android:drawablePadding="5dp"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="Wi-Fi"
+                                android:textSize="13sp" />
+                            <TextView
+                                android:id="@+id/btChip"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                android:drawablePadding="5dp"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="BT"
+                                android:textSize="13sp" />
+                            <TextView
+                                android:id="@+id/batteryChip"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                android:drawablePadding="5dp"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="—"
+                                android:textSize="13sp" />
+                            <TextView
+                                android:id="@+id/statusText"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                android:drawablePadding="5dp"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="—"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <!-- Asosiy tugmalar -->
+                        <LinearLayout
+                            android:id="@+id/btnRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="62dp"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
                             <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:orientation="horizontal">
-
+                                android:id="@+id/cell0"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="0dp"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <ImageButton
+                                    android:id="@+id/btnNav"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="0dp"
+                                    android:layout_weight="1"
+                                    android:background="@null"
+                                    android:contentDescription="Xarita"
+                                    android:padding="6dp"
+                                    android:scaleType="fitCenter"
+                                    android:src="@drawable/ic_navigation" />
                                 <TextView
-                                    android:id="@+id/wifiChip"
+                                    android:id="@+id/cellLbl0"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="30dp"
-                                    android:drawablePadding="4dp"
-                                    android:gravity="center"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="4dp"
                                     android:maxLines="1"
-                                    android:text=""
-                                    android:textSize="12sp" />
-
+                                    android:text="Xarita"
+                                    android:textSize="10sp" />
+                            </LinearLayout>
+                            <LinearLayout
+                                android:id="@+id/cell1"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <ImageButton
+                                    android:id="@+id/btnTaxi"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="0dp"
+                                    android:layout_weight="1"
+                                    android:background="@null"
+                                    android:contentDescription="Yandex Pro"
+                                    android:padding="6dp"
+                                    android:scaleType="fitCenter"
+                                    android:src="@drawable/ic_taxi" />
                                 <TextView
-                                    android:id="@+id/btChip"
+                                    android:id="@+id/cellLbl1"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="30dp"
-                                    android:layout_marginStart="5dp"
-                                    android:drawablePadding="4dp"
-                                    android:gravity="center"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="4dp"
                                     android:maxLines="1"
-                                    android:text=""
-                                    android:textSize="12sp" />
-
+                                    android:text="Yandex Pro"
+                                    android:textSize="10sp" />
+                            </LinearLayout>
+                            <LinearLayout
+                                android:id="@+id/cell2"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <ImageButton
+                                    android:id="@+id/btnWb"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="0dp"
+                                    android:layout_weight="1"
+                                    android:background="@null"
+                                    android:contentDescription="WB Taksi"
+                                    android:padding="6dp"
+                                    android:scaleType="fitCenter" />
                                 <TextView
-                                    android:id="@+id/batteryChip"
+                                    android:id="@+id/cellLbl2"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="30dp"
-                                    android:layout_marginStart="5dp"
-                                    android:drawablePadding="4dp"
-                                    android:gravity="center"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="4dp"
                                     android:maxLines="1"
-                                    android:text="—"
-                                    android:textSize="12sp" />
-
+                                    android:text="WB Taksi"
+                                    android:textSize="10sp" />
+                            </LinearLayout>
+                            <LinearLayout
+                                android:id="@+id/cell3"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <ImageButton
+                                    android:id="@+id/btnTheme"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="0dp"
+                                    android:layout_weight="1"
+                                    android:background="@null"
+                                    android:contentDescription="Sozlamalar"
+                                    android:padding="6dp"
+                                    android:scaleType="fitCenter"
+                                    android:src="@drawable/ic_settings" />
                                 <TextView
-                                    android:id="@+id/statusText"
+                                    android:id="@+id/cellLbl3"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="30dp"
-                                    android:layout_marginStart="5dp"
-                                    android:drawablePadding="4dp"
-                                    android:gravity="center"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="4dp"
                                     android:maxLines="1"
-                                    android:text="—"
-                                    android:textSize="12sp" />
+                                    android:text="Sozlamalar"
+                                    android:textSize="10sp" />
+                            </LinearLayout>
+                            <LinearLayout
+                                android:id="@+id/cell4"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <ImageButton
+                                    android:id="@+id/btnApp1"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="0dp"
+                                    android:layout_weight="1"
+                                    android:background="@null"
+                                    android:contentDescription="Antiradar"
+                                    android:padding="6dp"
+                                    android:scaleType="fitCenter" />
+                                <TextView
+                                    android:id="@+id/cellLbl4"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="4dp"
+                                    android:maxLines="1"
+                                    android:text="Antiradar"
+                                    android:textSize="10sp" />
+                            </LinearLayout>
+                            <LinearLayout
+                                android:id="@+id/cell5"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                android:gravity="center"
+                                android:orientation="vertical">
+                                <ImageButton
+                                    android:id="@+id/btnApp2"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="0dp"
+                                    android:layout_weight="1"
+                                    android:background="@null"
+                                    android:contentDescription="Ilova"
+                                    android:padding="6dp"
+                                    android:scaleType="fitCenter" />
+                                <TextView
+                                    android:id="@+id/cellLbl5"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="4dp"
+                                    android:maxLines="1"
+                                    android:text="Ilova"
+                                    android:textSize="10sp" />
                             </LinearLayout>
                         </LinearLayout>
-                        </uz.avtolauncher.FitLayout>
+                        </LinearLayout>
 
-                        <ImageButton
-                            android:id="@+id/btnNav"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_gravity="top|start"
-                            android:layout_margin="6dp"
-                            android:contentDescription="navigator"
-                            android:padding="12dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_navigation" />
-
-                        <ImageButton
-                            android:id="@+id/btnTaxi"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_gravity="top|start"
-                            android:layout_marginStart="6dp"
-                            android:layout_marginTop="58dp"
-                            android:contentDescription="taxi"
-                            android:padding="11dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_taxi" />
-
-                        <ImageButton
-                            android:id="@+id/btnWb"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_gravity="top|start"
-                            android:layout_marginStart="6dp"
-                            android:layout_marginTop="110dp"
-                            android:contentDescription="wb taxi"
-                            android:padding="8dp"
-                            android:scaleType="fitCenter" />
-
-                        <ImageButton
-                            android:id="@+id/btnTheme"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_gravity="top|end"
-                            android:layout_margin="6dp"
-                            android:contentDescription="settings"
-                            android:padding="13dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_settings" />
-
-                        <ImageButton
-                            android:id="@+id/btnApp1"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_gravity="top|end"
-                            android:layout_marginEnd="6dp"
-                            android:layout_marginTop="58dp"
-                            android:contentDescription="antiradar"
-                            android:padding="8dp"
-                            android:scaleType="fitCenter" />
-
-                        <ImageButton
-                            android:id="@+id/btnApp2"
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_gravity="top|end"
-                            android:layout_marginEnd="6dp"
-                            android:layout_marginTop="110dp"
-                            android:contentDescription="ilova"
-                            android:padding="8dp"
-                            android:scaleType="fitCenter" />
-                    </FrameLayout>
+                        <!-- Sahifa nuqtalari (o'ngga/chapga surib almashtiriladi) -->
+                        <LinearLayout
+                            android:id="@+id/infoDots"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="top|center_horizontal"
+                            android:orientation="horizontal" />
+                    </uz.avtolauncher.SwipeFrame>
                 </LinearLayout>
 
                 <!-- Musiqa + ilova tugmalari -->
