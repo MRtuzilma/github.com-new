@@ -508,6 +508,8 @@ class DashActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_dash)
         dateView = findViewById(R.id.dateClock)
+        btnRowV = findViewById(R.id.btnRow)
+        clockInnerV = findViewById(R.id.clockInner)
         // Ekran yoniq turishini BT Ekran boshqaradi (Bluetooth ulanganda yoniq, uzilganda bloklanadi)
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -1358,7 +1360,7 @@ class DashActivity : Activity() {
 
     /** 6 ta tugmani soat kartasidan chiqarib, alohida panelga qo'yish. */
     private fun detachButtons(vertical: Boolean): LinearLayout {
-        val row = findViewById<LinearLayout>(R.id.btnRow)
+        val row = btnRowV
         if (savedRowLp == null) savedRowLp = row.layoutParams
         (row.parent as? ViewGroup)?.removeView(row)
         row.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -1373,8 +1375,8 @@ class DashActivity : Activity() {
     }
 
     private fun restoreButtons() {
-        val row = findViewById<LinearLayout>(R.id.btnRow)
-        val inner = findViewById<LinearLayout>(R.id.clockInner)
+        val row = btnRowV
+        val inner = clockInnerV
         if (row.parent === inner) return
         (row.parent as? ViewGroup)?.removeView(row)
         row.orientation = LinearLayout.HORIZONTAL
@@ -1385,7 +1387,7 @@ class DashActivity : Activity() {
         inner.addView(row, savedRowLp ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(62)).apply { topMargin = dp(8) })
     }
 
-    private fun buttonsDetached() = findViewById<View>(R.id.btnRow).parent !== findViewById<View>(R.id.clockInner)
+    private fun buttonsDetached() = btnRowV.parent !== clockInnerV
 
     private fun buildSkin(id: Int) {
         if (skinActive != 0) teardownSkin()
@@ -1524,14 +1526,14 @@ class DashActivity : Activity() {
             videoCard.setPadding(0, 0, 0, 0)
             clockCard.setPadding(dp(6), dp(6), dp(6), dp(6))
             dockCard.setPadding(dp(10), 0, dp(10), 0)
-            findViewById<CornerMaskView>(R.id.videoMask).setColor(Color.TRANSPARENT)
+            videoCard.findViewById<CornerMaskView>(R.id.videoMask).setColor(Color.TRANSPARENT)
             lmap?.setColors(base, false)
             mapCard?.background = null
             mapCard?.setPadding(0, 0, 0, 0)
             val accent = when (id) { 28 -> 0xFFFB923C.toInt(); else -> 0xFF22D3EE.toInt() }
             gauge.setPalette(pal.copy(accent = accent))
             // Shisha ustida matnlar oq bo'lsin
-            findViewById<TextClock>(R.id.timeClock).setTextColor(Color.WHITE)
+            clockCard.findViewById<TextClock>(R.id.timeClock).setTextColor(Color.WHITE)
             weatherTemp.setTextColor(Color.WHITE)
             weatherIcon.setTextColor(Color.WHITE)
             compassText.setTextColor(Color.WHITE)
@@ -3772,7 +3774,7 @@ class DashActivity : Activity() {
     private fun setupInfoCells() {
         val btns = cellButtons()
         cellIds.forEachIndexed { i, id ->
-            val cell = findViewById<View>(id)
+            val cell = btnRowV.findViewById<View>(id)
             cell.setOnClickListener { btns[i].performClick() }
             cell.setOnLongClickListener { btns[i].performLongClick() }
         }
@@ -3780,7 +3782,7 @@ class DashActivity : Activity() {
     }
 
     private fun switchInfoStyle(to: Int) {
-        val inner = findViewById<View>(R.id.clockInner)
+        val inner: View = clockInnerV
         if (to == infoStyle()) {
             // Shu ko'rinishda turibdi — yengil "tebranish"
             inner.animate().translationX(if (to == 1) -dpf(14f) else dpf(14f)).setDuration(90)
@@ -3809,9 +3811,9 @@ class DashActivity : Activity() {
         val btns = cellButtons()
         val colors = cellColors()
         cellIds.forEachIndexed { i, id ->
-            val cell = findViewById<View>(id)
+            val cell = btnRowV.findViewById<View>(id)
             cell.background = CellBg(pal, 16 * d, d).apply { style = st; stripe = colors[i] }
-            findViewById<TextView>(cellLblIds[i]).apply {
+            btnRowV.findViewById<TextView>(cellLblIds[i]).apply {
                 visibility = if (st == 0) View.VISIBLE else View.GONE
                 setTextColor(LauncherTheme.withAlpha(pal.text, 0xC8))
             }
@@ -3829,12 +3831,12 @@ class DashActivity : Activity() {
             chip.setTextColor(pal.text)
             chip.typeface = Typeface.create(if (st == 1) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
         }
-        val time = findViewById<TextClock>(R.id.timeClock)
+        val time = clockCard.findViewById<TextClock>(R.id.timeClock)
         time.typeface = Typeface.create(if (st == 1) "sans-serif-medium" else "sans-serif-light", Typeface.NORMAL)
         time.letterSpacing = if (st == 1) -0.03f else -0.02f
         time.paint.shader = null
-        findViewById<TextView>(R.id.dateClock).setTextColor(if (st == 1) LauncherTheme.withAlpha(pal.text, 0xCC) else pal.accent)
-        findViewById<View>(R.id.btnRow).layoutParams = findViewById<View>(R.id.btnRow).layoutParams
+        clockCard.findViewById<TextView>(R.id.dateClock).setTextColor(if (st == 1) LauncherTheme.withAlpha(pal.text, 0xCC) else pal.accent)
+        btnRowV.requestLayout()
         clockCard.post { layoutSideButtons() }
     }
 
@@ -3845,8 +3847,8 @@ class DashActivity : Activity() {
         val W = clockCard.width - clockCard.paddingLeft - clockCard.paddingRight
         val H = clockCard.height - clockCard.paddingTop - clockCard.paddingBottom
         if (W <= 0 || H <= 0) return
-        val chipRow = findViewById<View>(R.id.chipRow)
-        val btnRow = findViewById<View>(R.id.btnRow)
+        val chipRow = clockCard.findViewById<View>(R.id.chipRow)
+        val btnRow: View = btnRowV
         val chipH = (H * 0.14f).toInt().coerceIn(dp(28), dp(40))
         val detached = buttonsDetached()
         val btnH = if (detached) 0 else (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(42), dp(80))
@@ -3861,10 +3863,10 @@ class DashActivity : Activity() {
         for (c in arrayOf(wifiChip, btChip, batteryChip, statusText)) if (abs(c.textSize / resources.displayMetrics.scaledDensity - chipTs) > 0.3f) c.textSize = chipTs
         // Soat: tepadagi bo'sh joyga sig'adigan eng katta o'lcham
         val topH = H - chipH - btnH - dp(14)
-        val weather = findViewById<View>(R.id.weatherBox)
+        val weather = clockCard.findViewById<View>(R.id.weatherBox)
         val weatherW = if (weather.width > 0) weather.width else dp(90)
-        val time = findViewById<TextClock>(R.id.timeClock)
-        val date = findViewById<TextView>(R.id.dateClock)
+        val time = clockCard.findViewById<TextClock>(R.id.timeClock)
+        val date = clockCard.findViewById<TextView>(R.id.dateClock)
         val byH = topH / 1.32f
         val byW = (W - weatherW - dp(10)) / 2.7f
         val ts = minOf(byH, byW).coerceAtLeast(dpf(26f))
@@ -3884,9 +3886,9 @@ class DashActivity : Activity() {
         btnWb.setImageDrawable(appIcon(wb) ?: getDrawable(R.drawable.ic_taxi)?.mutate()?.apply { setTint(0xFFCB11AB.toInt()) })
         btnApp1.setImageDrawable(appIcon(slotPkg("slot_kontrakt")) ?: getDrawable(R.drawable.ic_plus_app))
         btnApp2.setImageDrawable(appIcon(slotPkg("slot_custom")) ?: getDrawable(R.drawable.ic_plus_app))
-        findViewById<TextView>(R.id.cellLbl2)?.text = "WB Taksi"
-        findViewById<TextView>(R.id.cellLbl4)?.text = appLabel(slotPkg("slot_kontrakt")) ?: "ContraCam"
-        findViewById<TextView>(R.id.cellLbl5)?.text = appLabel(slotPkg("slot_custom")) ?: "Qo'shish"
+        btnRowV.findViewById<TextView>(R.id.cellLbl2)?.text = "WB Taksi"
+        btnRowV.findViewById<TextView>(R.id.cellLbl4)?.text = appLabel(slotPkg("slot_kontrakt")) ?: "ContraCam"
+        btnRowV.findViewById<TextView>(R.id.cellLbl5)?.text = appLabel(slotPkg("slot_custom")) ?: "Qo'shish"
     }
 
     private fun appLabel(pkg: String?): String? {
@@ -4270,6 +4272,8 @@ class DashActivity : Activity() {
 
     /** Planshet tili qanday bo'lishidan qat'i nazar, sana o'zbekcha ko'rsatiladi. */
     private var dateView: TextView? = null
+    private lateinit var btnRowV: LinearLayout
+    private lateinit var clockInnerV: LinearLayout
 
     private fun updateDate() {
         if (isDestroyed) return
