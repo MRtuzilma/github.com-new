@@ -1398,6 +1398,7 @@ class DashActivity : Activity() {
         }
         skinRestyle()
         updateMapRun()
+        applyClip()
         clockCard.post { layoutSideButtons() }
         wakeVideoSurface()
         if (ytPlaying) handler.postDelayed({ keepPlaying() }, 400)
@@ -1428,6 +1429,7 @@ class DashActivity : Activity() {
         if (map != null) content.addView(map)
         content.visibility = View.VISIBLE
         applyTheme()
+        applyClip()
         wakeVideoSurface()
         if (ytPlaying) handler.postDelayed({ keepPlaying() }, 400)
     }
@@ -3108,7 +3110,7 @@ class DashActivity : Activity() {
      */
     private fun applyClip() {
         if (!::web.isInitialized) return
-        val clip = expandStage >= 1 || webAway || !wideLayout
+        val clip = expandStage >= 1 || webAway || !wideLayout || (skinActive != 0 && skinActive != 5)
         val small = expandStage == 0 && !webAway
         web.evaluateJavascript(
             "document.documentElement.classList.toggle('avto-clip', $clip);" +
