@@ -2160,6 +2160,15 @@ class DashActivity : Activity() {
             if (resultCode == RESULT_OK) data?.data?.let { importMap(it) }
             return
         }
+        if (requestCode == REQ_CLIPS) {
+            if (resultCode == RESULT_OK && data != null) {
+                val uris = ArrayList<android.net.Uri>()
+                data.clipData?.let { cd -> for (i in 0 until cd.itemCount) uris.add(cd.getItemAt(i).uri) }
+                if (uris.isEmpty()) data.data?.let { uris.add(it) }
+                importClips(uris)
+            }
+            return
+        }
         if (requestCode != REQ_PICK || resultCode != RESULT_OK || data == null) return
         val slot = data.getIntExtra(AppDrawerActivity.EXTRA_SLOT, -1)
         val key = data.getStringExtra(AppDrawerActivity.EXTRA_KEY) ?: return
@@ -4584,25 +4593,133 @@ class DashActivity : Activity() {
         val ok = SetupActivity.mediaOk(this)
         val n = if (ok) offline.scan(this).size else -1
         val msg = buildString {
-            append("Internet uzilganda launcher YouTube o'rniga planshetdagi «AvtoVideo» papkasidagi video va qo'shiqlarni qo'yadi. Internet qaytganda — yana YouTube.\n\n")
-            append("Fayllarni joylash: planshet xotirasida «AvtoVideo» nomli papka oching (yoki Download/AvtoVideo) va MP4 / MP3 fayllarni shu yerga tashlang.\n\n")
-            append(if (!ok) "❌ Videolarni o'qish ruxsati yo'q" else "📁 Topilgan fayllar: $n ta").append('\n')
-            append("Avtomatik: ").append(if (offlineAuto()) "yoqiq" else "o'chiq")
+            append("Internet uzilganda launcher YouTube o'rniga «AvtoVideo» papkasidagi kliplar va qo'shiqlarni qo'yadi. Internet qaytganda — yana YouTube.\n\n")
+            append("Papka: Ichki xotira › Movies › AvtoVideo (qo'shiqlar — Music › AvtoVideo)\n")
+            append(if (!ok) "❌ Videolarni o'qish ruxsati yo'q" else "📁 Hozir: $n ta fayl")
         }
-        val b = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("🎞 Internetsiz videolar")
-            .setMessage(msg)
-            .setNegativeButton(if (offlineAuto()) "Avtomatikni o'chirish" else "Avtomatikni yoqish") { _, _ ->
-                prefs().edit().putBoolean("offline_auto", !offlineAuto()).apply()
-            }
-        if (!ok) b.setPositiveButton("Ruxsat berish") { _, _ -> requestPermissions(SetupActivity.mediaPerms(), 95) }
-        else if (offOn()) b.setPositiveButton("To'xtatish (YouTube'ga)") { _, _ -> manualOffline = false; offline.stop() }
-        else b.setPositiveButton("▶ Hozir qo'yish") { _, _ ->
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (!ok) items.add("🔓 Ruxsat berish" to { requestPermissions(SetupActivity.mediaPerms(), 95) })
+        items.add("➕ Klip/qo'shiq qo'shish (fayllarni tanlang)" to { pickClips() })
+        items.add("📂 Papkani ochish" to { openClipFolder() })
+        if (offOn()) items.add("⏹ To'xtatish (YouTube'ga qaytish)" to { manualOffline = false; offline.stop() })
+        else items.add("▶ Hozir qo'yish" to {
             if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
             if (offline.start()) { manualOffline = true; dashControls?.setActive(false) }
-            else Toast.makeText(this, "AvtoVideo papkasida fayl topilmadi", Toast.LENGTH_LONG).show()
+            else Toast.makeText(this, "AvtoVideo papkasida fayl yo'q — avval «Klip qo'shish» ni bosing", Toast.LENGTH_LONG).show()
+        })
+        items.add("⚙ Internet yo'qolsa avtomatik qo'yish: " + (if (offlineAuto()) "yoqiq" else "o'chiq") to {
+            prefs().edit().putBoolean("offline_auto", !offlineAuto()).apply()
+        })
+        val list = android.widget.ListView(this)
+        list.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, items.map { it.first })
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("🎞 Internetsiz videolar")
+            .setMessage(msg)
+            .setView(list)
+            .setNegativeButton("Yopish", null)
+            .create()
+        list.setOnItemClickListener { _, _, i, _ -> dlg.dismiss(); items[i].second() }
+        dlg.show()
+    }
+
+    private val REQ_CLIPS = 4772
+
+    /** Fayl tanlash oynasidan kliplarni tanlab, AvtoVideo papkasiga nusxalash. */
+    private fun pickClips() {
+        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE, android.Manifest.permission.READ_EXTERNAL_STORAGE), 96)
+            Toast.makeText(this, "Ruxsat bering va yana «Klip qo'shish» ni bosing", Toast.LENGTH_LONG).show()
+            return
         }
-        b.show()
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "audio/*"))
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_CLIPS
+            )
+            Toast.makeText(this, "Kliplarni tanlang (bir nechtasini birdan belgilash mumkin)", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Fayl tanlash oynasi ochilmadi", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importClips(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        Toast.makeText(this, "⏳ ${uris.size} ta fayl AvtoVideo papkasiga ko'chirilmoqda…", Toast.LENGTH_LONG).show()
+        val app = applicationContext
+        Thread({
+            var done = 0
+            var fail = 0
+            val have = try { offline.scanNames(app) } catch (e: Exception) { emptySet<String>() }
+            for (u in uris) {
+                try {
+                    var name = "klip_${System.currentTimeMillis()}"
+                    app.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0)?.let { name = it }
+                    }
+                    if (name.lowercase() in have) { done++; continue }
+                    val mime = app.contentResolver.getType(u) ?: (if (name.endsWith(".mp3", true)) "audio/mpeg" else "video/mp4")
+                    val audio = mime.startsWith("audio")
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        val base = if (audio) android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        val cv = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
+                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                                (if (audio) android.os.Environment.DIRECTORY_MUSIC else android.os.Environment.DIRECTORY_MOVIES) + "/AvtoVideo")
+                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val dst = app.contentResolver.insert(base, cv) ?: throw Exception("joy ochilmadi")
+                        app.contentResolver.openInputStream(u)?.use { i ->
+                            app.contentResolver.openOutputStream(dst)?.use { o -> i.copyTo(o, 256 * 1024) }
+                        }
+                        cv.clear(); cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                        app.contentResolver.update(dst, cv, null, null)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
+                            if (audio) android.os.Environment.DIRECTORY_MUSIC else android.os.Environment.DIRECTORY_MOVIES), "AvtoVideo")
+                        dir.mkdirs()
+                        val f = java.io.File(dir, name)
+                        app.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
+                        android.media.MediaScannerConnection.scanFile(app, arrayOf(f.absolutePath), null, null)
+                    }
+                    done++
+                } catch (e: Exception) {
+                    fail++
+                    Diag.log("AvtoVideo: fayl ko'chirilmadi ($e)")
+                }
+            }
+            runOnUiThread {
+                val total = try { offline.scan(this).size } catch (e: Exception) { 0 }
+                Toast.makeText(this, (if (fail == 0) "✅ " else "⚠️ ") + "Qo'shildi: $done" + (if (fail > 0) ", xato: $fail" else "") +
+                    ". AvtoVideo papkasida jami $total ta fayl", Toast.LENGTH_LONG).show()
+            }
+        }, "clip-import").start()
+    }
+
+    /** Fayl menejerida AvtoVideo papkasini ochish. */
+    private fun openClipFolder() {
+        val docUri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Movies/AvtoVideo")
+        val tries = listOf(
+            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
+            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, "resource/folder"),
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply { if (Build.VERSION.SDK_INT >= 26) putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, docUri) }
+        )
+        for (t in tries) {
+            try {
+                t.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(t)
+                Toast.makeText(this, "📂 Ichki xotira › Movies › AvtoVideo", Toast.LENGTH_LONG).show()
+                return
+            } catch (_: Exception) {}
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("📂 AvtoVideo papkasi")
+            .setMessage("Fayl menejerini oching va shu yo'lga o'ting:\n\nIchki xotira › Movies › AvtoVideo\n\nPapka hali yo'q bo'lsa — «Klip qo'shish» orqali birinchi faylni qo'shing, papka o'zi yaratiladi.")
+            .setPositiveButton("Klip qo'shish") { _, _ -> pickClips() }
+            .setNegativeButton("Yopish", null).show()
     }
 
     // ---- Xaritani fayldan yuklash (internetsiz: kompyuterdan/telefondan olingan uz.pmtiles) ----
