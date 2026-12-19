@@ -8,12 +8,12 @@ on:
         required: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: KVM
@@ -35,8 +35,10 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash tools/skin_test.sh app.apk
-      - uses: actions/upload-artifact@v4
+      - name: Rasmlarni relizga joylash
         if: always()
-        with:
-          name: natija
-          path: out/
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view skintest >/dev/null 2>&1 || gh release create skintest --title "Ko'rinish sinovi rasmlari" --notes "test" --latest=false --prerelease
+          gh release upload skintest out/*.png out/logcat.txt --clobber || true

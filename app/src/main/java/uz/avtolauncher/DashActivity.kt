@@ -614,6 +614,7 @@ class DashActivity : Activity() {
         refreshSlotIcons()
         setupInfoCells()
         setupSkinButton()
+        registerTestHook()
         clockCard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clockCard.post { layoutSideButtons() } }
         btnRestore = findViewById(R.id.btnRestore)
         btnRestoreNav = findViewById(R.id.btnRestoreNav)
@@ -793,7 +794,25 @@ class DashActivity : Activity() {
         super.onStop()
     }
 
+    /** Sinov uchun (faqat debug yig'ilmada): adb orqali ko'rinishni almashtirish. */
+    private var testRx: android.content.BroadcastReceiver? = null
+
+    private fun registerTestHook() {
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
+        val rx = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val id = i.getIntExtra("id", 1)
+                Diag.log("SINOV: ko'rinish $id")
+                setSkin(id)
+            }
+        }
+        val f = android.content.IntentFilter("uz.avtolauncher.TEST_SKIN")
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, Context.RECEIVER_EXPORTED) else registerReceiver(rx, f)
+        testRx = rx
+    }
+
     override fun onDestroy() {
+        try { testRx?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         try { netCb?.let { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } } catch (e: Exception) { }
         if (::offline.isInitialized) offline.stop()
         try { lmap?.destroy() } catch (e: Throwable) { }
