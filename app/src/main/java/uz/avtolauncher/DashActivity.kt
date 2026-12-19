@@ -3358,7 +3358,7 @@ class DashActivity : Activity() {
         val off = clockCard.width * 0.25f * (if (to == 1) 1 else -1)
         inner.animate().translationX(off).alpha(0f).setDuration(130).withEndAction {
             styleInfoCard()
-            updateChips()
+            updateStatus()
             inner.translationX = -off
             inner.animate().translationX(0f).alpha(1f).setDuration(200).start()
         }.start()
