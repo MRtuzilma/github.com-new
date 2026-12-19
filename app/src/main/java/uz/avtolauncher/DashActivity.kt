@@ -456,6 +456,8 @@ class DashActivity : Activity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun dpf(v: Float): Float = v * resources.displayMetrics.density
     private var mapCard: FrameLayout? = null
+    /** Klassik joylashuvda xarita turadigan joy (xaritaning o'zi hech qachon ko'chirilmaydi). */
+    private var mapPlace: View? = null
     private var lmap: LauncherMap? = null
     private var uiStarted = false
     private fun builtinMap() = prefs().getBoolean("builtin_map", true)
@@ -485,7 +487,13 @@ class DashActivity : Activity() {
         }
         card.addView(m, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         card.visibility = View.GONE
-        content.addView(card)
+        // Xarita (MapLibre) ota-ko'rinishdan olib tashlanganda yiqilishi mumkin — shuning uchun u doim
+        // root'da turadi, faqat joyi va o'lchami o'zgaradi.
+        val place = View(this).apply { visibility = View.GONE }
+        content.addView(place)
+        mapPlace = place
+        (root as FrameLayout).addView(card, 1, FrameLayout.LayoutParams(0, 0).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.START })
+        place.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (skinActive == 0) root.post { syncMapToPlace() } }
         mapCard = card
         lmap = m
         m.onFullToggle = { toggleMapFull() }
@@ -645,6 +653,12 @@ class DashActivity : Activity() {
         // Spidometr ustida surish — yorqinlik (oddiy va safar rejimida ham)
         infoSwipe.brightnessAreas = listOf(gaugeHolder, findViewById(R.id.tripGaugeHolder))
 
+        if (prefs().getBoolean("skin_busy", false)) {
+            // Oldingi safar ko'rinish qurilayotganda ilova yopilib qolgan — oddiy ko'rinishga qaytamiz
+            prefs().edit().putInt("skin", 1).putBoolean("skin_busy", false).apply()
+            Diag.log("Oldingi ko'rinish ilovani yopib qo'ygan — 1-ko'rinishga qaytildi")
+            root.postDelayed({ Toast.makeText(this, "Oldingi ko'rinishda xato bo'ldi — oddiy ko'rinish yoqildi", Toast.LENGTH_LONG).show() }, 1500)
+        }
         setupMap()
         setupVideo(savedInstanceState)
         setupSession()
@@ -1152,12 +1166,12 @@ class DashActivity : Activity() {
             videoCard.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f).apply { marginEnd = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             // Launcher xaritasi — Navigator o'rnida, ekranning 1/3 qismi
-            mapCard?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f).apply { marginStart = gap }
+            mapPlace?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f).apply { marginStart = gap }
         } else if (mapWanted()) {
             // Telefon (tik): tepada video, o'rtada spidometr va soat, pastda xarita
             videoCard.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.85f).apply { bottomMargin = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.05f)
-            mapCard?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.25f).apply { topMargin = gap }
+            mapPlace?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.25f).apply { topMargin = gap }
         } else {
             videoCard.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.55f)
@@ -1167,6 +1181,7 @@ class DashActivity : Activity() {
         val showMap = mapWanted()
         mapCard?.let { mc ->
             val v = if (showMap) View.VISIBLE else View.GONE
+            mapPlace?.visibility = v
             if (mc.visibility != v) { mc.visibility = v; updateMapRun() }
         }
         // Xarita butun ekranda: video va ma'lumot panellari yashiriladi
@@ -1175,7 +1190,7 @@ class DashActivity : Activity() {
         if (mapFull) {
             videoCard.visibility = View.GONE
             infoSwipe.visibility = View.GONE
-            mapCard?.layoutParams = if (wide) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            mapPlace?.layoutParams = if (wide) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         } else {
             videoCard.visibility = View.VISIBLE
@@ -1207,6 +1222,26 @@ class DashActivity : Activity() {
             tripStats.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         content.requestLayout()
+        root.post { syncMapToPlace() }
+    }
+
+    /** Klassik joylashuvda: xaritani o'z joyiga (placeholder ustiga) qo'yish. */
+    private fun syncMapToPlace() {
+        if (skinActive != 0) return
+        val p = mapPlace ?: return
+        if (p.visibility != View.VISIBLE || p.width == 0) return
+        val a = IntArray(2); val b = IntArray(2)
+        p.getLocationInWindow(a); root.getLocationInWindow(b)
+        placeMap(a[0] - b[0], a[1] - b[1], p.width, p.height)
+    }
+
+    private fun placeMap(l: Int, t: Int, w: Int, h: Int) {
+        val mc = mapCard ?: return
+        val lp = mc.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (lp.leftMargin == l && lp.topMargin == t && lp.width == w && lp.height == h) return
+        lp.leftMargin = l; lp.topMargin = t; lp.width = w; lp.height = h
+        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        mc.layoutParams = lp
     }
 
     // =================== Ko'rinishlar (dizayn variantlari) ===================
@@ -1227,7 +1262,15 @@ class DashActivity : Activity() {
     /** relayout() boshida chaqiriladi: maxsus ko'rinish kerak bo'lsa quradi va true qaytaradi. */
     private fun applySkinIfNeeded(wide: Boolean): Boolean {
         if (skinWanted(wide)) {
-            if (skinActive != skinId()) buildSkin(skinId())
+            if (skinActive != skinId()) {
+                try { buildSkin(skinId()) } catch (e: Throwable) {
+                    Diag.log("XATO: ko'rinish ${skinId()} qurilmadi: $e")
+                    try { teardownSkin() } catch (_: Throwable) {}
+                    prefs().edit().putInt("skin", 1).apply()
+                    Toast.makeText(this, "Bu ko'rinishda xato chiqdi — oddiy ko'rinishga qaytildi", Toast.LENGTH_LONG).show()
+                    return false
+                }
+            }
             mapCard?.let { if (it.visibility != View.VISIBLE) { it.visibility = View.VISIBLE; updateMapRun() } }
             return true
         }
@@ -1237,9 +1280,14 @@ class DashActivity : Activity() {
 
     private fun setSkin(id: Int) {
         prefs().edit().putInt("skin", id).apply()
-        if (skinActive != 0) teardownSkin()
-        applyTheme()
-        relayout()
+        try {
+            if (skinActive != 0) teardownSkin()
+            applyTheme()
+            relayout()
+        } catch (e: Throwable) {
+            Diag.log("XATO: ko'rinishni almashtirish: $e")
+            prefs().edit().putInt("skin", 1).apply()
+        }
         Toast.makeText(this, "Ko'rinish: " + (Skins.NAMES[id] ?: id.toString()), Toast.LENGTH_SHORT).show()
         Diag.log("Ko'rinish tanlandi: $id")
     }
@@ -1323,11 +1371,14 @@ class DashActivity : Activity() {
         val map = mapCard ?: return
         val rootF = root as FrameLayout
         if (savedDockLp == null) savedDockLp = dockCard.layoutParams
-        for (v in listOf(videoCard, gaugeHolder, clockCard, dockCard, map)) (v.parent as? ViewGroup)?.removeView(v)
+        prefs().edit().putBoolean("skin_busy", true).commit()
+        handler.postDelayed({ prefs().edit().putBoolean("skin_busy", false).apply() }, 6000)
+        for (v in listOf(videoCard, gaugeHolder, clockCard, dockCard)) (v.parent as? ViewGroup)?.removeView(v)
         val host = SkinLayout(this)
+        host.onExternal = { _, l, t, w, h -> root.post { if (skinHost === host) placeMap(l, t, w, h) } }
         skinHost = host
         skinActive = id
-        rootF.addView(host, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rootF.addView(host, rootF.indexOfChild(map) + 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         content.visibility = View.INVISIBLE
         val glass = id in Skins.GLASS
         val gp = dp(10)
@@ -1337,7 +1388,7 @@ class DashActivity : Activity() {
                 host.add(videoCard, 20f, 20f, 430f, 242f)
                 host.add(wrap(gaugeHolder, neuCard(), neuPad()), 20f, 274f, 430f, 186f)
                 host.add(clockCard, 20f, 472f, 430f, 308f)
-                host.add(map, 466f, 20f, 794f, 760f)
+                host.ext(map, 466f, 20f, 794f, 760f)
                 host.add(wrap(dockCard, PanelDrawable(dpf(22f), 0xE60D1222.toInt()), dp(4)), 494f, 684f, 738f, 84f)
             }
             5 -> {
@@ -1346,7 +1397,7 @@ class DashActivity : Activity() {
                 host.add(dockCard, 132f, 672f, 548f, 108f)
                 host.add(wrap(gaugeHolder, neuCard(), neuPad()), 696f, 20f, 276f, 300f)
                 host.add(clockCard, 984f, 20f, 276f, 300f)
-                host.add(map, 696f, 336f, 564f, 444f)
+                host.ext(map, 696f, 336f, 564f, 444f)
             }
             10 -> {
                 val cluster = View(this).apply { background = neuCard() }
@@ -1355,10 +1406,10 @@ class DashActivity : Activity() {
                 host.add(gaugeHolder, 476f, 28f, 340f, 356f)
                 host.add(dockCard, 832f, 150f, 408f, 108f)
                 host.add(videoCard, 20f, 408f, 683f, 372f)
-                host.add(map, 719f, 408f, 541f, 372f)
+                host.ext(map, 719f, 408f, 541f, 372f)
             }
             11 -> {
-                host.add(map, 20f, 20f, 780f, 760f)
+                host.ext(map, 20f, 20f, 780f, 760f)
                 host.add(wrap(gaugeHolder, PanelDrawable(dpf(22f), 0xE00C1020.toInt()), dp(6)), 40f, 84f, 230f, 230f)
                 host.add(wrap(detachButtons(false), PanelDrawable(dpf(22f), 0xE00C1020.toInt()), dp(10)), 40f, 680f, 740f, 84f)
                 host.add(clockCard, 816f, 20f, 444f, 216f)
@@ -1366,7 +1417,7 @@ class DashActivity : Activity() {
                 host.add(dockCard, 816f, 672f, 444f, 108f)
             }
             22 -> {
-                host.add(map, 320f, 20f, 640f, 640f)
+                host.ext(map, 320f, 20f, 640f, 640f)
                 val left = View(this).apply { background = gl() }
                 host.add(left, 20f, 50f, 380f, 600f)
                 host.add(videoCard, 34f, 64f, 352f, 198f)
@@ -1375,7 +1426,7 @@ class DashActivity : Activity() {
                 host.add(wrap(dockCard, gl(32f), dp(4)), 160f, 684f, 960f, 96f)
             }
             25 -> {
-                host.add(map, 0f, 0f, 1280f, 800f)
+                host.ext(map, 0f, 0f, 1280f, 800f)
                 val v = wrap(videoCard, gl(), gp)
                 s25Video = v
                 host.add(v, 20f, 20f, 380f, 224f)
@@ -1391,7 +1442,7 @@ class DashActivity : Activity() {
                 host.add(wrap(clockCard, gl(), gp), 20f, 20f, 270f, 372f)
                 host.add(videoCard, 310f, 20f, 660f, 372f)
                 host.add(wrap(gaugeHolder, gl(), gp), 990f, 20f, 270f, 372f)
-                host.add(map, 20f, 412f, 470f, 252f)
+                host.ext(map, 20f, 412f, 470f, 252f)
                 host.add(wrap(dockCard, gl(), dp(8)), 510f, 412f, 750f, 252f)
                 host.add(wrap(detachButtons(false), gl(32f), dp(10)), 140f, 684f, 1000f, 96f)
             }
@@ -1409,9 +1460,7 @@ class DashActivity : Activity() {
         val host = skinHost ?: return
         handler.removeCallbacks(s25FullRun)
         s25Full = false
-        val map = mapCard
-        for (v in listOf(videoCard, gaugeHolder, clockCard, dockCard, map)) {
-            if (v == null) continue
+        for (v in listOf<View>(videoCard, gaugeHolder, clockCard, dockCard)) {
             (v.parent as? ViewGroup)?.removeView(v)
             v.translationX = 0f; v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f
         }
@@ -1426,8 +1475,8 @@ class DashActivity : Activity() {
         topRow.addView(gaugeHolder, 0)
         topRow.addView(clockCard)
         (infoColumn as LinearLayout).addView(dockCard, savedDockLp ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)))
-        if (map != null) content.addView(map)
         content.visibility = View.VISIBLE
+        root.post { syncMapToPlace() }
         applyTheme()
         applyClip()
         wakeVideoSurface()

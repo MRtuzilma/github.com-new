@@ -40,9 +40,17 @@ object Skins {
  */
 class SkinLayout(ctx: Context) : ViewGroup(ctx) {
 
-    class Slot(val v: View, val r: RectF)
+    class Slot(val v: View, val r: RectF, val external: Boolean = false)
 
     private val slots = ArrayList<Slot>()
+    /** Bola bo'lmagan (masalan, xarita) ko'rinish uchun joy: (view, chap, tepa, eni, bo'yi) px. */
+    var onExternal: ((View, Int, Int, Int, Int) -> Unit)? = null
+
+    /** Ko'rinishni o'ziga olmasdan, faqat joyini hisoblab beradi. */
+    fun ext(v: View, x: Float, y: Float, w: Float, h: Float) {
+        slots.add(Slot(v, RectF(x, y, x + w, y + h), external = true))
+        requestLayout()
+    }
 
     fun add(v: View, x: Float, y: Float, w: Float, h: Float): View {
         (v.parent as? ViewGroup)?.removeView(v)
@@ -90,6 +98,7 @@ class SkinLayout(ctx: Context) : ViewGroup(ctx) {
         val sx = w / 1280f
         val sy = h / 800f
         for (s in slots) {
+            if (s.external) continue
             val cw = (s.r.width() * sx).toInt().coerceAtLeast(1)
             val ch = (s.r.height() * sy).toInt().coerceAtLeast(1)
             s.v.measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY))
@@ -102,6 +111,10 @@ class SkinLayout(ctx: Context) : ViewGroup(ctx) {
         for (s in slots) {
             val x = (s.r.left * sx).toInt()
             val y = (s.r.top * sy).toInt()
+            if (s.external) {
+                onExternal?.invoke(s.v, l + x, t + y, (s.r.width() * sx).toInt(), (s.r.height() * sy).toInt())
+                continue
+            }
             s.v.layout(x, y, x + s.v.measuredWidth, y + s.v.measuredHeight)
         }
     }
@@ -118,6 +131,7 @@ class GlassDrawable(
     private val r = RectF()
     override fun draw(c: Canvas) {
         r.set(bounds)
+        if (r.width() < 2f || r.height() < 2f) return
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(0f, r.top, 0f, r.bottom, fill, Color.argb(Color.alpha(fill) / 2, 255, 255, 255), Shader.TileMode.CLAMP)
         c.drawRoundRect(r, radius, radius, p)
@@ -164,6 +178,7 @@ class BlobDrawable(private val base: Int, private val blobs: List<FloatArray>, p
             val cx = (f[0] + f[2] / 2) * sx
             val cy = (f[1] + f[2] / 2) * sy
             val rad = f[2] / 2 * maxOf(sx, sy)
+            if (rad < 1f) return@forEachIndexed
             p.shader = RadialGradient(cx, cy, rad, intArrayOf(colors[i], colors[i] and 0x00FFFFFF), floatArrayOf(0f, 0.65f / 0.65f), Shader.TileMode.CLAMP)
             c.drawCircle(cx, cy, rad, p)
         }
