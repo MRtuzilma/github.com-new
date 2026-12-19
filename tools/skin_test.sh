@@ -5,7 +5,7 @@ OUT=out; mkdir -p $OUT
 PKG=uz.avtolauncher
 adb install -r -g "$APK" || adb install -r "$APK"
 adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1
+adb shell settings put system user_rotation 0
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION RECORD_AUDIO POST_NOTIFICATIONS READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do
   adb shell pm grant $PKG android.permission.$p 2>/dev/null || true
 done
@@ -16,8 +16,24 @@ adb shell am force-stop $PKG
 timeout 20 adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; cat /data/local/tmp/dash.xml > shared_prefs/dash.xml'"
 adb logcat -c
 adb shell am start -n $PKG/.MainActivity
-sleep 25
-adb shell input keyevent 4; sleep 2
+sleep 20
+# Litsenziya oynasi: "3 kun bepul sinab ko'rish"
+for n in 1 2 3; do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  XY=$(python3 -c "
+import re
+try: s=open('/tmp/ui.xml',encoding='utf-8',errors='ignore').read()
+except Exception: s=''
+for pat in ['bepul sinab','Sinab','Davom','OK','Ruxsat','Allow','ALLOW']:
+    m=re.search(r'text=\"[^\"]*'+pat+r'[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',s)
+    if m: print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2); break
+")
+  echo "bosish: $XY"
+  [ -n "$XY" ] && adb shell input tap $XY
+  sleep 4
+done
+adb shell am start -n $PKG/.MainActivity
+sleep 12
 adb exec-out screencap -p > $OUT/a00_start.png
 k=0
 for id in 2 5 6 10 11 22 28 1 25 2 1 25; do
