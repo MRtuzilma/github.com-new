@@ -13,7 +13,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: KVM
@@ -21,10 +21,15 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: APK yuklab olish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "${{ inputs.tag }}" -p "*.apk" -O app.apk
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Emulyator uchun APK (x86_64 bilan)
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -PwithX86 --no-daemon -q
+          cp app/build/outputs/apk/debug/*.apk app.apk
       - name: Emulyatorda sinash
         uses: reactivecircus/android-emulator-runner@v2
         with:

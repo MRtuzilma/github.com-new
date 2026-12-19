@@ -15,6 +15,7 @@ android {
         // Ovozli boshqaruv (Vosk) — faqat planshetlarda ishlatiladigan protsessor turlari (hajm kichikroq)
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            if (project.hasProperty("withX86")) abiFilters += listOf("x86_64")
         }
         versionName = "9.15"
     }
