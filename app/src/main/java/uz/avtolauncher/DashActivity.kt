@@ -507,6 +507,7 @@ class DashActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_dash)
+        dateView = findViewById(R.id.dateClock)
         // Ekran yoniq turishini BT Ekran boshqaradi (Bluetooth ulanganda yoniq, uzilganda bloklanadi)
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -760,9 +761,10 @@ class DashActivity : Activity() {
     }
 
     override fun onStop() {
+        try { unregisterReceiver(timeTickReceiver) } catch (_: Exception) {}
         handler.removeCallbacks(smallCtl)
         uiStarted = false
-        updateMapRun()
+        try { updateMapRun() } catch (e: Throwable) { Diag.log("XATO: xarita to'xtatilmadi: $e") }
         Trip.flush(applicationContext)
         // GPS to'xtatilmaydi: video butun ekranda yoki boshqa ilova ochiq bo'lsa ham
         // tezlik va masofa hisoblanib turadi (launcher qaytganda spidometr darhol ishlaydi)
@@ -2579,6 +2581,7 @@ class DashActivity : Activity() {
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (isDestroyed) return
             root.postDelayed({
                 updateStatus()
                 onNetworkMaybeBack()
@@ -4266,14 +4269,20 @@ class DashActivity : Activity() {
     )
 
     /** Planshet tili qanday bo'lishidan qat'i nazar, sana o'zbekcha ko'rsatiladi. */
+    private var dateView: TextView? = null
+
     private fun updateDate() {
+        if (isDestroyed) return
         val c = java.util.Calendar.getInstance()
         val text = "${uzDays[c.get(java.util.Calendar.DAY_OF_WEEK) - 1]}, ${c.get(java.util.Calendar.DAY_OF_MONTH)} ${uzMonths[c.get(java.util.Calendar.MONTH)]}"
-        findViewById<TextView>(R.id.dateClock).text = text
+        val v = dateView ?: findViewById<TextView?>(R.id.dateClock)?.also { dateView = it }
+        v?.text = text
     }
 
     private val timeTickReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = updateDate()
+        override fun onReceive(context: Context, intent: Intent) {
+            try { updateDate() } catch (e: Throwable) { Diag.log("XATO: sana yangilanmadi: $e") }
+        }
     }
 
     // =================== Ob-havo ===================
@@ -4936,6 +4945,7 @@ class DashActivity : Activity() {
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (isDestroyed) return
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
