@@ -1285,7 +1285,7 @@ class DashActivity : Activity() {
         if (skinWanted(wide)) {
             if (skinActive != skinId()) {
                 try { buildSkin(skinId()) } catch (e: Throwable) {
-                    Diag.log("XATO: ko'rinish ${skinId()} qurilmadi: $e")
+                    Diag.log("XATO: ko'rinish ${skinId()} qurilmadi: $e\n" + android.util.Log.getStackTraceString(e).take(1500))
                     try { teardownSkin() } catch (_: Throwable) {}
                     prefs().edit().putInt("skin", 1).apply()
                     Toast.makeText(this, "Bu ko'rinishda xato chiqdi — oddiy ko'rinishga qaytildi", Toast.LENGTH_LONG).show()
@@ -1306,7 +1306,7 @@ class DashActivity : Activity() {
             applyTheme()
             relayout()
         } catch (e: Throwable) {
-            Diag.log("XATO: ko'rinishni almashtirish: $e")
+            Diag.log("XATO: ko'rinishni almashtirish: $e\n" + android.util.Log.getStackTraceString(e).take(1500))
             prefs().edit().putInt("skin", 1).apply()
         }
         Toast.makeText(this, "Ko'rinish: " + (Skins.NAMES[id] ?: id.toString()), Toast.LENGTH_SHORT).show()

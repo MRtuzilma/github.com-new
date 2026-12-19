@@ -53,5 +53,5 @@ adb logcat -d > $OUT/logcat.txt
 echo "=== CRASH ==="
 grep -n -A45 "FATAL EXCEPTION\|Fatal signal" $OUT/logcat.txt | head -220
 echo "=== DIAG ==="
-grep -n "avtolauncher\|Diag\|Ko'rinish\|XATO" $OUT/logcat.txt | grep -iv "chatty" | tail -60
+grep -n -A25 "AvtoDiag" $OUT/logcat.txt | grep -v "NetworkRequest" | head -300
 exit 0
