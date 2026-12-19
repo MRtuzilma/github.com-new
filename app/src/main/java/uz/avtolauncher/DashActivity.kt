@@ -605,6 +605,7 @@ class DashActivity : Activity() {
         btnApp2.setOnLongClickListener { pickSlotApp("slot_custom"); true }
         refreshSlotIcons()
         setupInfoCells()
+        setupSkinButton()
         clockCard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clockCard.post { layoutSideButtons() } }
         btnRestore = findViewById(R.id.btnRestore)
         btnRestoreNav = findViewById(R.id.btnRestoreNav)
@@ -873,6 +874,7 @@ class DashActivity : Activity() {
 
     @Deprecated("Activity API")
     override fun onBackPressed() {
+        if (s25Full) { setFull25(false); return }
         when {
             statOverlay.visibility == View.VISIBLE -> closeStat()
             customView != null -> hideCustomView()
@@ -1144,6 +1146,7 @@ class DashActivity : Activity() {
             wideLayout = wide
             applyClip()
         }
+        if (applySkinIfNeeded(wide)) return
         content.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         if (wide) {
             videoCard.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f).apply { marginEnd = gap }
@@ -1206,11 +1209,356 @@ class DashActivity : Activity() {
         content.requestLayout()
     }
 
+    // =================== Ko'rinishlar (dizayn variantlari) ===================
+
+    private fun skinId(): Int = prefs().getInt("skin", 1).let { if (it in Skins.ORDER) it else 1 }
+    private var skinActive = 0
+    private var skinHost: SkinLayout? = null
+    private var skinBtn: ImageButton? = null
+    private val skinWraps = ArrayList<FrameLayout>()
+    private var savedDockLp: ViewGroup.LayoutParams? = null
+    private var savedRowLp: ViewGroup.LayoutParams? = null
+    private var s25Video: FrameLayout? = null
+    private var s25Gauge: FrameLayout? = null
+
+    private fun skinWanted(wide: Boolean): Boolean =
+        skinId() in Skins.CUSTOM && wide && !inMultiWindow && builtinMap() && !expanded && !mapFull && mapCard != null
+
+    /** relayout() boshida chaqiriladi: maxsus ko'rinish kerak bo'lsa quradi va true qaytaradi. */
+    private fun applySkinIfNeeded(wide: Boolean): Boolean {
+        if (skinWanted(wide)) {
+            if (skinActive != skinId()) buildSkin(skinId())
+            mapCard?.let { if (it.visibility != View.VISIBLE) { it.visibility = View.VISIBLE; updateMapRun() } }
+            return true
+        }
+        if (skinActive != 0) teardownSkin()
+        return false
+    }
+
+    private fun setSkin(id: Int) {
+        prefs().edit().putInt("skin", id).apply()
+        if (skinActive != 0) teardownSkin()
+        applyTheme()
+        relayout()
+        Toast.makeText(this, "Ko'rinish: " + (Skins.NAMES[id] ?: id.toString()), Toast.LENGTH_SHORT).show()
+        Diag.log("Ko'rinish tanlandi: $id")
+    }
+
+    private fun showSkinPicker() {
+        val ids = Skins.ORDER
+        val names = ids.map { Skins.NAMES[it] ?: it.toString() }.toTypedArray()
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Launcher ko'rinishi")
+            .setSingleChoiceItems(names, ids.indexOf(skinId())) { d, i -> d.dismiss(); setSkin(ids[i]) }
+            .show()
+    }
+
+    /** Dock'dagi ko'rinish tugmasi: bosish — keyingisi, uzoq bosish — ro'yxat. */
+    private fun setupSkinButton() {
+        val b = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_palette)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            contentDescription = "Ko'rinishni almashtirish"
+            setOnClickListener { setSkin(Skins.next(skinId())) }
+            setOnLongClickListener { showSkinPicker(); true }
+        }
+        val idx = dockCard.indexOfChild(btnNext) + 1
+        dockCard.addView(b, idx, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
+        skinBtn = b
+    }
+
+    private fun styleSkinButton() {
+        val b = skinBtn ?: return
+        b.background = if (skinActive in Skins.GLASS) GlassDrawable(dpf(24f)) else neu(NeuDrawable.OVAL, 0, 4.5f, NeuDrawable.BUTTON)
+        b.imageTintList = LauncherTheme.tint(if (skinActive in Skins.GLASS) Color.WHITE else pal.accent)
+    }
+
+    private fun wrap(v: View, bg: android.graphics.drawable.Drawable?, pad: Int): FrameLayout {
+        (v.parent as? ViewGroup)?.removeView(v)
+        val f = FrameLayout(this)
+        f.background = bg
+        f.setPadding(pad, pad, pad, pad)
+        f.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        skinWraps.add(f)
+        return f
+    }
+
+    private fun neuCard() = neu(NeuDrawable.RECT, 26, 7f, NeuDrawable.RAISED)
+    private fun neuPad() = NeuDrawable.margin(dpf(7f)).toInt() + dp(4)
+
+    /** 6 ta tugmani soat kartasidan chiqarib, alohida panelga qo'yish. */
+    private fun detachButtons(vertical: Boolean): LinearLayout {
+        val row = findViewById<LinearLayout>(R.id.btnRow)
+        if (savedRowLp == null) savedRowLp = row.layoutParams
+        (row.parent as? ViewGroup)?.removeView(row)
+        row.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        for (i in 0 until row.childCount) {
+            row.getChildAt(i).layoutParams = LinearLayout.LayoutParams(
+                if (vertical) ViewGroup.LayoutParams.MATCH_PARENT else 0,
+                if (vertical) 0 else ViewGroup.LayoutParams.MATCH_PARENT, 1f
+            ).apply { if (i > 0) { if (vertical) topMargin = dp(8) else marginStart = dp(8) } }
+        }
+        for (b in listOf(btnNav, btnTaxi, btnWb, btnTheme, btnApp1, btnApp2)) b.setPadding(dp(9), dp(9), dp(9), dp(9))
+        return row
+    }
+
+    private fun restoreButtons() {
+        val row = findViewById<LinearLayout>(R.id.btnRow)
+        val inner = findViewById<LinearLayout>(R.id.clockInner)
+        if (row.parent === inner) return
+        (row.parent as? ViewGroup)?.removeView(row)
+        row.orientation = LinearLayout.HORIZONTAL
+        for (i in 0 until row.childCount) {
+            row.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                .apply { if (i > 0) marginStart = dp(6) }
+        }
+        inner.addView(row, savedRowLp ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(62)).apply { topMargin = dp(8) })
+    }
+
+    private fun buttonsDetached() = findViewById<View>(R.id.btnRow).parent !== findViewById<View>(R.id.clockInner)
+
+    private fun buildSkin(id: Int) {
+        if (skinActive != 0) teardownSkin()
+        val map = mapCard ?: return
+        val rootF = root as FrameLayout
+        if (savedDockLp == null) savedDockLp = dockCard.layoutParams
+        for (v in listOf(videoCard, gaugeHolder, clockCard, dockCard, map)) (v.parent as? ViewGroup)?.removeView(v)
+        val host = SkinLayout(this)
+        skinHost = host
+        skinActive = id
+        rootF.addView(host, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        content.visibility = View.INVISIBLE
+        val glass = id in Skins.GLASS
+        val gp = dp(10)
+        fun gl(r: Float = 28f) = GlassDrawable(dpf(r * 0.75f))
+        when (id) {
+            2 -> {
+                host.add(videoCard, 20f, 20f, 430f, 242f)
+                host.add(wrap(gaugeHolder, neuCard(), neuPad()), 20f, 274f, 430f, 186f)
+                host.add(clockCard, 20f, 472f, 430f, 308f)
+                host.add(map, 466f, 20f, 794f, 760f)
+                host.add(wrap(dockCard, PanelDrawable(dpf(22f), 0xE60D1222.toInt()), dp(4)), 494f, 684f, 738f, 84f)
+            }
+            5 -> {
+                host.add(wrap(detachButtons(true), neuCard(), neuPad()), 20f, 20f, 96f, 760f)
+                host.add(videoCard, 132f, 20f, 548f, 640f)
+                host.add(dockCard, 132f, 672f, 548f, 108f)
+                host.add(wrap(gaugeHolder, neuCard(), neuPad()), 696f, 20f, 276f, 300f)
+                host.add(clockCard, 984f, 20f, 276f, 300f)
+                host.add(map, 696f, 336f, 564f, 444f)
+            }
+            10 -> {
+                val cluster = View(this).apply { background = neuCard() }
+                host.add(cluster, 20f, 20f, 1240f, 372f)
+                host.add(clockCard, 40f, 34f, 420f, 344f)
+                host.add(gaugeHolder, 476f, 28f, 340f, 356f)
+                host.add(dockCard, 832f, 150f, 408f, 108f)
+                host.add(videoCard, 20f, 408f, 683f, 372f)
+                host.add(map, 719f, 408f, 541f, 372f)
+            }
+            11 -> {
+                host.add(map, 20f, 20f, 780f, 760f)
+                host.add(wrap(gaugeHolder, PanelDrawable(dpf(22f), 0xE00C1020.toInt()), dp(6)), 40f, 84f, 230f, 230f)
+                host.add(wrap(detachButtons(false), PanelDrawable(dpf(22f), 0xE00C1020.toInt()), dp(10)), 40f, 680f, 740f, 84f)
+                host.add(clockCard, 816f, 20f, 444f, 216f)
+                host.add(videoCard, 816f, 248f, 444f, 412f)
+                host.add(dockCard, 816f, 672f, 444f, 108f)
+            }
+            22 -> {
+                host.add(map, 320f, 20f, 640f, 640f)
+                val left = View(this).apply { background = gl() }
+                host.add(left, 20f, 50f, 380f, 600f)
+                host.add(videoCard, 34f, 64f, 352f, 198f)
+                host.add(clockCard, 34f, 270f, 352f, 372f)
+                host.add(wrap(gaugeHolder, gl(), gp), 900f, 80f, 360f, 400f)
+                host.add(wrap(dockCard, gl(32f), dp(4)), 160f, 684f, 960f, 96f)
+            }
+            25 -> {
+                host.add(map, 0f, 0f, 1280f, 800f)
+                val v = wrap(videoCard, gl(), gp)
+                s25Video = v
+                host.add(v, 20f, 20f, 380f, 224f)
+                host.add(wrap(clockCard, gl(), gp), 20f, 256f, 380f, 404f)
+                val g = wrap(gaugeHolder, gl(), gp)
+                s25Gauge = g
+                host.add(g, 920f, 84f, 340f, 390f)
+                host.add(wrap(dockCard, gl(32f), dp(4)), 420f, 684f, 840f, 96f)
+                s25Moving = false
+                host.post { g.translationX = (host.width - g.left).toFloat() + dp(40); g.scaleX = 0.6f; g.scaleY = 0.6f }
+            }
+            28 -> {
+                host.add(wrap(clockCard, gl(), gp), 20f, 20f, 270f, 372f)
+                host.add(videoCard, 310f, 20f, 660f, 372f)
+                host.add(wrap(gaugeHolder, gl(), gp), 990f, 20f, 270f, 372f)
+                host.add(map, 20f, 412f, 470f, 252f)
+                host.add(wrap(dockCard, gl(), dp(8)), 510f, 412f, 750f, 252f)
+                host.add(wrap(detachButtons(false), gl(32f), dp(10)), 140f, 684f, 1000f, 96f)
+            }
+        }
+        skinRestyle()
+        updateMapRun()
+        clockCard.post { layoutSideButtons() }
+        wakeVideoSurface()
+        if (ytPlaying) handler.postDelayed({ keepPlaying() }, 400)
+        Diag.log("Ko'rinish qurildi: $id")
+    }
+
+    private fun teardownSkin() {
+        val host = skinHost ?: return
+        handler.removeCallbacks(s25FullRun)
+        s25Full = false
+        val map = mapCard
+        for (v in listOf(videoCard, gaugeHolder, clockCard, dockCard, map)) {
+            if (v == null) continue
+            (v.parent as? ViewGroup)?.removeView(v)
+            v.translationX = 0f; v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f
+        }
+        restoreButtons()
+        for (w in skinWraps) w.removeAllViews()
+        skinWraps.clear()
+        (root as FrameLayout).removeView(host)
+        skinHost = null
+        skinActive = 0
+        s25Video = null; s25Gauge = null; s25Moving = false
+        content.addView(videoCard, 0)
+        topRow.addView(gaugeHolder, 0)
+        topRow.addView(clockCard)
+        (infoColumn as LinearLayout).addView(dockCard, savedDockLp ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)))
+        if (map != null) content.addView(map)
+        content.visibility = View.VISIBLE
+        applyTheme()
+        wakeVideoSurface()
+        if (ytPlaying) handler.postDelayed({ keepPlaying() }, 400)
+    }
+
+    /** Ko'rinishga xos fon va ranglar (applyTheme'dan keyin ham chaqiriladi). */
+    private fun skinRestyle() {
+        styleSkinButton()
+        val id = skinActive
+        if (id == 0) return
+        val glass = id in Skins.GLASS
+        if (glass) {
+            val base = if (id == 28) 0xFF1A0B1E.toInt() else 0xFF0B0820.toInt()
+            root.background = when (id) {
+                28 -> BlobDrawable(base, listOf(floatArrayOf(-140f, -140f, 600f), floatArrayOf(840f, -120f, 560f), floatArrayOf(380f, 460f, 640f)),
+                    intArrayOf(0xAAF97316.toInt(), 0xAAEC4899.toInt(), 0x887C3AED.toInt()))
+                else -> BlobDrawable(base, listOf(floatArrayOf(-100f, -120f, 560f), floatArrayOf(840f, 120f, 520f), floatArrayOf(380f, 420f, 600f)),
+                    intArrayOf(0x997C3AED.toInt(), 0x8806B6D4.toInt(), 0x77F97316.toInt()))
+            }
+            window.statusBarColor = base
+            window.navigationBarColor = base
+            for (v in listOf<View>(clockCard, dockCard, videoCard)) v.background = null
+            videoCard.setPadding(0, 0, 0, 0)
+            clockCard.setPadding(dp(6), dp(6), dp(6), dp(6))
+            dockCard.setPadding(dp(10), 0, dp(10), 0)
+            findViewById<CornerMaskView>(R.id.videoMask).setColor(Color.TRANSPARENT)
+            lmap?.setColors(base, false)
+            mapCard?.background = null
+            mapCard?.setPadding(0, 0, 0, 0)
+            val accent = when (id) { 28 -> 0xFFFB923C.toInt(); else -> 0xFF22D3EE.toInt() }
+            gauge.setPalette(pal.copy(accent = accent))
+            // Shisha ustida matnlar oq bo'lsin
+            findViewById<TextClock>(R.id.timeClock).setTextColor(Color.WHITE)
+            weatherTemp.setTextColor(Color.WHITE)
+            weatherIcon.setTextColor(Color.WHITE)
+            compassText.setTextColor(Color.WHITE)
+        } else {
+            // Ko'rinishning o'z kartalari ham joriy rangga moslanadi
+            skinHost?.let { h -> for (i in 0 until h.childCount) { val c = h.getChildAt(i); if (c.background is NeuDrawable && c !== videoCard && c !== clockCard && c !== dockCard && c !== mapCard) c.background = neuCard() } }
+            if (id == 11 || id == 2) { mapCard?.background = null; mapCard?.setPadding(0, 0, 0, 0) }
+        }
+    }
+
+    // ---- 25-ko'rinish: tezlikka qarab video ↔ spidometr, to'xtaganda video to'liq ekranga ----
+    private var s25Moving = false
+    private var s25Full = false
+    private var s25AboveSince = 0L
+    private var s25BelowSince = 0L
+    private var s25ShownAt = 0L
+    private var s25Peak = 0f
+    private var s25SavedRect: android.graphics.RectF? = null
+
+    private val s25FullRun = Runnable { setFull25(true) }
+
+    private fun skinSpeed(kmh: Float) {
+        if (skinActive != 25) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!s25Moving) {
+            if (kmh >= 20f) { if (s25AboveSince == 0L) s25AboveSince = now } else s25AboveSince = 0L
+            val cooled = now - s25ShownAt > 8000 || kmh >= 30f
+            if (s25AboveSince > 0 && now - s25AboveSince >= 2000 && cooled) { s25Peak = kmh; setMoving25(true) }
+        } else {
+            s25Peak = maxOf(s25Peak, kmh)
+            val back = kmh < 12f || (kmh <= 30f && kmh <= s25Peak - 6f)
+            if (back) { if (s25BelowSince == 0L) s25BelowSince = now } else s25BelowSince = 0L
+            if (s25BelowSince > 0 && now - s25BelowSince >= 1500) { s25ShownAt = now; setMoving25(false) }
+        }
+        // To'xtash: 15 soniyadan keyin video to'liq ekranga
+        if (kmh < 3f) {
+            if (!s25Full && !s25Wait) { s25Wait = true; handler.postDelayed(s25FullRun, 15_000) }
+        } else {
+            handler.removeCallbacks(s25FullRun)
+            s25Wait = false
+            if (s25Full && kmh >= 6f) setFull25(false)
+        }
+    }
+
+    private var s25Wait = false
+
+    private fun setMoving25(on: Boolean) {
+        val host = skinHost ?: return
+        val v = s25Video ?: return
+        val g = s25Gauge ?: return
+        if (s25Moving == on) return
+        s25Moving = on
+        if (on && s25Full) setFull25(false)
+        val dur = 1400L
+        val ease = android.view.animation.AccelerateDecelerateInterpolator()
+        val outLeft = -(v.right + dp(40)).toFloat()
+        val outRight = (host.width - g.left + dp(40)).toFloat()
+        if (on) {
+            v.animate().translationX(outLeft).scaleX(0.85f).scaleY(0.85f).alpha(0.4f).setDuration(dur).setInterpolator(ease).start()
+            g.animate().translationX(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(dur).setInterpolator(ease).start()
+        } else {
+            g.animate().translationX(outRight).scaleX(0.6f).scaleY(0.6f).alpha(0.6f).setDuration(dur).setInterpolator(ease).start()
+            v.animate().translationX(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(dur).setInterpolator(ease).start()
+        }
+        Diag.log("25-ko'rinish: " + if (on) "harakat — spidometr" else "sekin — video")
+    }
+
+    private fun setFull25(on: Boolean) {
+        s25Wait = false
+        val host = skinHost ?: return
+        val v = s25Video ?: return
+        if (skinActive != 25 || s25Full == on) return
+        if (on && (s25Moving || webAway || expanded)) return
+        s25Full = on
+        if (on) {
+            s25SavedRect = host.rectOf(v)
+            v.bringToFront()
+            v.setPadding(0, 0, 0, 0)
+            v.background = null
+            web.evaluateJavascript("document.documentElement.classList.toggle('avto-clip', true);", null)
+            host.animateRect(v, android.graphics.RectF(0f, 0f, 1280f, 800f), 500)
+        } else {
+            val r = s25SavedRect ?: android.graphics.RectF(20f, 20f, 400f, 244f)
+            host.animateRect(v, r, 500) {
+                v.background = GlassDrawable(dpf(21f))
+                v.setPadding(dp(10), dp(10), dp(10), dp(10))
+                // Boshqa kartalar yana ustda bo'lishi uchun
+                for (i in 0 until host.childCount) host.getChildAt(i).takeIf { it !== v && it !== mapCard }?.bringToFront()
+                applyClip()
+            }
+        }
+        Diag.log("25-ko'rinish: video " + if (on) "to'liq ekranga (to'xtab turibdi)" else "joyiga")
+    }
+
     // =================== Dizayn (neumorfik) ===================
 
     private val themeCheck = object : Runnable {
         override fun run() {
-            if (appliedDay != LauncherTheme.isDay(this@DashActivity)) applyTheme()
+            if (appliedDay != LauncherTheme.palette(this@DashActivity, forceDay = skinId() == 6, forceNight = skinId() in Skins.GLASS).isDay) applyTheme()
             handler.postDelayed(this, THEME_CHECK_MS)
         }
     }
@@ -1219,7 +1567,7 @@ class DashActivity : Activity() {
         NeuDrawable(pal, shape, dpf(radiusDp.toFloat()), dpf(depthDp), mode, highlight)
 
     private fun applyTheme() {
-        pal = LauncherTheme.palette(this)
+        pal = LauncherTheme.palette(this, forceDay = skinId() == 6, forceNight = skinId() in Skins.GLASS)
         appliedDay = pal.isDay
         root.setBackgroundColor(pal.surface)
         window.statusBarColor = pal.surface
@@ -1301,6 +1649,7 @@ class DashActivity : Activity() {
         gpsHint.setTextColor(pal.textDim)
 
         buildDock()
+        skinRestyle()
     }
 
     private fun showThemeMenu() {
@@ -1324,7 +1673,8 @@ class DashActivity : Activity() {
             "🏫  Maktab/bog'cha ogohlantirishi: " + (if (eduWarnOn()) "yoqiq" else "o'chiq"),
             "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}",
             "🗺  Xaritani fayldan yuklash (uz.pmtiles)",
-            "🎞  Internetsiz videolar (AvtoVideo papkasi)"
+            "🎞  Internetsiz videolar (AvtoVideo papkasi)",
+            "🖼  Launcher ko'rinishi: " + (Skins.NAMES[skinId()] ?: "")
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Sozlamalar")
@@ -1373,6 +1723,7 @@ class DashActivity : Activity() {
                     16 -> editZoneLimits()
                     17 -> pickMapFile()
                     18 -> showOfflinePanel()
+                    19 -> showSkinPicker()
                     8 -> {
                         val on = !bgPlayEnabled()
                         prefs().edit().putBoolean("bg_play", on).apply()
@@ -3329,7 +3680,7 @@ class DashActivity : Activity() {
     // Ikki ko'rinish: 0 — "Shisha", 1 — "Gradient soat". O'ngga surish — Gradient, chapga — Shisha.
     private val cellIds = intArrayOf(R.id.cell0, R.id.cell1, R.id.cell2, R.id.cell3, R.id.cell4, R.id.cell5)
     private val cellLblIds = intArrayOf(R.id.cellLbl0, R.id.cellLbl1, R.id.cellLbl2, R.id.cellLbl3, R.id.cellLbl4, R.id.cellLbl5)
-    private fun infoStyle() = getSharedPreferences("dash", MODE_PRIVATE).getInt("info_style", 0)
+    private fun infoStyle() = if (skinId() == 6) 0 else getSharedPreferences("dash", MODE_PRIVATE).getInt("info_style", 0)
 
     private fun cellButtons() = listOf(btnNav, btnTaxi, btnWb, btnTheme, btnApp1, btnApp2)
 
@@ -3415,11 +3766,12 @@ class DashActivity : Activity() {
         val chipRow = findViewById<View>(R.id.chipRow)
         val btnRow = findViewById<View>(R.id.btnRow)
         val chipH = (H * 0.14f).toInt().coerceIn(dp(28), dp(40))
-        val btnH = (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(42), dp(80))
+        val detached = buttonsDetached()
+        val btnH = if (detached) 0 else (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(42), dp(80))
         fun setH(v: View, h: Int) { val lp = v.layoutParams; if (lp.height != h) { lp.height = h; v.layoutParams = lp } }
-        setH(chipRow, chipH); setH(btnRow, btnH)
+        setH(chipRow, chipH); if (!detached) setH(btnRow, btnH)
         // Belgilar o'lchami
-        for (b in cellButtons()) {
+        if (!detached) for (b in cellButtons()) {
             val pad = ((btnH - (if (st == 0) dp(16) else 0)) * 0.2f).toInt().coerceAtLeast(dp(4))
             if (b.paddingTop != pad) b.setPadding(pad, pad, pad, pad)
         }
@@ -3662,6 +4014,7 @@ class DashActivity : Activity() {
             val kmh = if (location.hasSpeed()) location.speed * 3.6f else 0f
             gauge.setSpeed(if (kmh < 2f) 0f else kmh)
             gaugeBig.setSpeed(if (kmh < 2f) 0f else kmh)
+            skinSpeed(kmh)
             lmap?.onLocation(location)
             if (speedLimitSetting() == -1) SpeedZone.onLocation(location)
             EduAlert.check(location) { onEdu(it) }
