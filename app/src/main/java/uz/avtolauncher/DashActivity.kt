@@ -1450,6 +1450,8 @@ class DashActivity : Activity() {
             }
             25 -> {
                 host.ext(map, 0f, 0f, 1280f, 800f)
+                // Xarita ustida o'qilishi uchun — to'qroq shisha
+                fun gl(r: Float = 28f) = PanelDrawable(dpf(r * 0.75f), 0xCC0B0F24.toInt(), 0x44FFFFFF)
                 val v = wrap(videoCard, gl(), gp)
                 s25Video = v
                 host.add(v, 20f, 20f, 380f, 224f)
@@ -1618,7 +1620,7 @@ class DashActivity : Activity() {
         } else {
             val r = s25SavedRect ?: android.graphics.RectF(20f, 20f, 400f, 244f)
             host.animateRect(v, r, 500) {
-                v.background = GlassDrawable(dpf(21f))
+                v.background = PanelDrawable(dpf(21f), 0xCC0B0F24.toInt(), 0x44FFFFFF)
                 v.setPadding(dp(10), dp(10), dp(10), dp(10))
                 // Boshqa kartalar yana ustda bo'lishi uchun
                 for (i in 0 until host.childCount) host.getChildAt(i).takeIf { it !== v && it !== mapCard }?.bringToFront()
@@ -3867,7 +3869,7 @@ class DashActivity : Activity() {
         val weatherW = if (weather.width > 0) weather.width else dp(90)
         val time = clockCard.findViewById<TextClock>(R.id.timeClock)
         val date = clockCard.findViewById<TextView>(R.id.dateClock)
-        val byH = topH / 1.32f
+        val byH = topH / 1.55f
         val byW = (W - weatherW - dp(10)) / 2.7f
         val ts = minOf(byH, byW).coerceAtLeast(dpf(26f))
         if (abs(time.textSize - ts) > 1.5f) time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
