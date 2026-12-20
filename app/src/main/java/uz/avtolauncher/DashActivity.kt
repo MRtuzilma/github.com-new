@@ -1337,6 +1337,9 @@ class DashActivity : Activity() {
         val idx = dockCard.indexOfChild(btnNext) + 1
         dockCard.addView(b, idx, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
         skinBtn = b
+        btnRowV.addOnLayoutChangeListener { _, l, t, r, bt, ol, ot, orr, ob ->
+            if (r - l != orr - ol || bt - t != ob - ot) btnRowV.post { fitDetachedButtons() }
+        }
     }
 
     private fun styleSkinButton() {
@@ -1370,8 +1373,22 @@ class DashActivity : Activity() {
                 if (vertical) 0 else ViewGroup.LayoutParams.MATCH_PARENT, 1f
             ).apply { if (i > 0) { if (vertical) topMargin = dp(8) else marginStart = dp(8) } }
         }
-        for (b in listOf(btnNav, btnTaxi, btnWb, btnTheme, btnApp1, btnApp2)) b.setPadding(dp(9), dp(9), dp(9), dp(9))
+        for (b in listOf(btnNav, btnTaxi, btnWb, btnTheme, btnApp1, btnApp2)) b.setPadding(dp(6), dp(6), dp(6), dp(6))
+        row.post { fitDetachedButtons() }
         return row
+    }
+
+    /** Alohida paneldagi tugmalar: belgi doim ko'rinsin, joy yetmasa yozuv yashiriladi. */
+    private fun fitDetachedButtons() {
+        if (!buttonsDetached()) return
+        val c = btnRowV.getChildAt(0) ?: return
+        if (c.width == 0 || c.height == 0) { btnRowV.post { fitDetachedButtons() }; return }
+        val side = minOf(c.width, c.height)
+        val showLbl = infoStyle() == 0 && c.height >= dp(58) && c.width >= dp(54)
+        val iconSpace = c.height - (if (showLbl) dp(16) else 0)
+        val pad = ((minOf(iconSpace, c.width) - minOf(dp(30), (side * 0.62f).toInt())) / 2).coerceIn(dp(2), dp(14))
+        for (i in cellLblIds.indices) btnRowV.findViewById<View>(cellLblIds[i])?.visibility = if (showLbl) View.VISIBLE else View.GONE
+        for (b in cellButtons()) if (b.paddingTop != pad) b.setPadding(pad, pad, pad, pad)
     }
 
     private fun restoreButtons() {
@@ -3841,6 +3858,7 @@ class DashActivity : Activity() {
         clockCard.findViewById<TextView>(R.id.dateClock).setTextColor(if (st == 1) LauncherTheme.withAlpha(pal.text, 0xCC) else pal.accent)
         btnRowV.requestLayout()
         clockCard.post { layoutSideButtons(true) }
+        btnRowV.post { fitDetachedButtons() }
     }
 
     /** O'lchamlar kartaga moslanadi: soat qancha joy bo'lsa shuncha katta, hech narsa ustma-ust tushmaydi. */
