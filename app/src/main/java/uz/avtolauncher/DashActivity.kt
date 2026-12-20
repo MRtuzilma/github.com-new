@@ -1449,9 +1449,9 @@ class DashActivity : Activity() {
                 host.ext(map, 719f, 408f, 541f, 372f)
             }
             11 -> {
-                host.ext(map, 20f, 20f, 780f, 760f)
+                host.ext(map, 20f, 20f, 780f, 656f)
                 host.add(wrap(gaugeHolder, PanelDrawable(dpf(22f), 0xE00C1020.toInt()), dp(6)), 40f, 84f, 230f, 230f)
-                host.add(wrap(detachButtons(false), PanelDrawable(dpf(22f), 0xE00C1020.toInt()), dp(10)), 40f, 680f, 740f, 84f)
+                host.add(wrap(detachButtons(false), neuCard(), neuPad()), 20f, 688f, 780f, 92f)
                 host.add(clockCard, 816f, 20f, 444f, 216f)
                 host.add(videoCard, 816f, 248f, 444f, 412f)
                 host.add(dockCard, 816f, 672f, 444f, 108f)
