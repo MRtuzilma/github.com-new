@@ -1475,7 +1475,7 @@ class DashActivity : Activity() {
         skinRestyle()
         updateMapRun()
         applyClip()
-        clockCard.post { layoutSideButtons() }
+        clockCard.post { layoutSideButtons(true) }
         wakeVideoSurface()
         if (ytPlaying) handler.postDelayed({ keepPlaying() }, 400)
         Diag.log("Ko'rinish qurildi: $id")
@@ -2391,9 +2391,10 @@ class DashActivity : Activity() {
     }
 
     private fun chipIcon(tv: TextView, res: Int, color: Int) {
+        if (chipIconPx == 0 && clockCard.width > 0) { tv.setCompoundDrawablesRelative(null, null, null, null); return }
         val d = getDrawable(res)?.mutate() ?: return
         d.setTint(color)
-        val s = dp(16)
+        val s = if (chipIconPx > 0) chipIconPx else dp(16)
         d.setBounds(0, 0, s, s)
         tv.setCompoundDrawablesRelative(d, null, null, null)
     }
@@ -3839,21 +3840,29 @@ class DashActivity : Activity() {
         time.paint.shader = null
         clockCard.findViewById<TextView>(R.id.dateClock).setTextColor(if (st == 1) LauncherTheme.withAlpha(pal.text, 0xCC) else pal.accent)
         btnRowV.requestLayout()
-        clockCard.post { layoutSideButtons() }
+        clockCard.post { layoutSideButtons(true) }
     }
 
     /** O'lchamlar kartaga moslanadi: soat qancha joy bo'lsa shuncha katta, hech narsa ustma-ust tushmaydi. */
-    private fun layoutSideButtons() {
+    private var chipIconPx = 0
+    private var fitKey = ""
+
+    private fun layoutSideButtons(force: Boolean = false) {
         if (clockCard.width == 0) return
         val st = infoStyle()
         val W = clockCard.width - clockCard.paddingLeft - clockCard.paddingRight
         val H = clockCard.height - clockCard.paddingTop - clockCard.paddingBottom
         if (W <= 0 || H <= 0) return
+        // Faqat o'lcham yoki matn o'zgarganda qayta moslanadi (aks holda cheksiz qayta chizish bo'ladi)
+        val key = "$W,$H,$st,${buttonsDetached()},${weatherTemp.text},${weatherDesc.text}"
+        if (!force && key == fitKey) return
+        fitKey = key
+        val sd = resources.displayMetrics.scaledDensity
         val chipRow = clockCard.findViewById<View>(R.id.chipRow)
         val btnRow: View = btnRowV
-        val chipH = (H * 0.14f).toInt().coerceIn(dp(28), dp(40))
+        val chipH = (H * 0.14f).toInt().coerceIn(dp(24), dp(40))
         val detached = buttonsDetached()
-        val btnH = if (detached) 0 else (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(42), dp(80))
+        val btnH = if (detached) 0 else (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(36), dp(80))
         fun setH(v: View, h: Int) { val lp = v.layoutParams; if (lp.height != h) { lp.height = h; v.layoutParams = lp } }
         setH(chipRow, chipH); if (!detached) setH(btnRow, btnH)
         // Belgilar o'lchami
@@ -3861,20 +3870,53 @@ class DashActivity : Activity() {
             val pad = ((btnH - (if (st == 0) dp(16) else 0)) * 0.2f).toInt().coerceAtLeast(dp(4))
             if (b.paddingTop != pad) b.setPadding(pad, pad, pad, pad)
         }
-        val chipTs = (chipH * 0.36f / resources.displayMetrics.scaledDensity).coerceIn(10f, 14f)
-        for (c in arrayOf(wifiChip, btChip, batteryChip, statusText)) if (abs(c.textSize / resources.displayMetrics.scaledDensity - chipTs) > 0.3f) c.textSize = chipTs
-        // Soat: tepadagi bo'sh joyga sig'adigan eng katta o'lcham
-        val topH = H - chipH - btnH - dp(14)
-        val weather = clockCard.findViewById<View>(R.id.weatherBox)
-        val weatherW = if (weather.width > 0) weather.width else dp(90)
+        // Holat tugmalari: tor kartada belgisiz, yozuv sig'adigan o'lchamda
+        val chipW = (W - dp(18)) / 4f
+        val iconPx = if (chipW < dp(66)) 0 else dp(15)
+        if (iconPx != chipIconPx) { chipIconPx = iconPx; updateStatus() }
+        val chipTs = minOf(chipH * 0.36f / sd, (chipW - iconPx - dp(10)) / sd / 2.6f).coerceIn(8f, 14f)
+        for (c in arrayOf(wifiChip, btChip, batteryChip, statusText)) if (abs(c.textSize / sd - chipTs) > 0.3f) c.textSize = chipTs
+        // Tepada soat (chapda) va ob-havo (o'ngda) — ikkalasi ham kartadan chiqmasin
+        val topH = (H - chipH - btnH - dp(14)).coerceAtLeast(dp(30))
+        val weather = clockCard.findViewById<LinearLayout>(R.id.weatherBox)
+        val clockBox = clockCard.findViewById<View>(R.id.clockBox)
         val time = clockCard.findViewById<TextClock>(R.id.timeClock)
         val date = clockCard.findViewById<TextView>(R.id.dateClock)
-        val byH = topH / 1.55f
-        val byW = (W - weatherW - dp(10)) / 2.7f
-        val ts = minOf(byH, byW).coerceAtLeast(dpf(26f))
-        if (abs(time.textSize - ts) > 1.5f) time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
-        val ds = (ts * 0.19f).coerceIn(dpf(11f), dpf(20f))
-        if (abs(date.textSize - ds) > 1f) date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
+        val compassWell = clockCard.findViewById<View>(R.id.compassWell)
+        val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        // Ob-havo: kartaning balandligiga qarab, eni 42% dan oshmasin
+        var wBig = (topH * 0.2f).coerceIn(dpf(11f), dpf(22f))
+        var wSmall = (topH * 0.11f).coerceIn(dpf(8f), dpf(13f))
+        val wMax = (W * 0.42f).toInt()
+        weatherDesc.maxWidth = wMax; compassText.maxWidth = wMax - dp(20)
+        weatherDesc.ellipsize = android.text.TextUtils.TruncateAt.END
+        compassText.ellipsize = android.text.TextUtils.TruncateAt.END
+        var ww = 0; var wh = 0
+        for (k in 0 until 8) {
+            weatherTemp.setTextSize(TypedValue.COMPLEX_UNIT_PX, wBig)
+            weatherIcon.setTextSize(TypedValue.COMPLEX_UNIT_PX, wBig * 0.85f)
+            weatherDesc.setTextSize(TypedValue.COMPLEX_UNIT_PX, wSmall)
+            compassText.setTextSize(TypedValue.COMPLEX_UNIT_PX, wSmall)
+            val cs = (wSmall * 1.5f).toInt()
+            compassWell.layoutParams = compassWell.layoutParams.apply { width = cs; height = cs }
+            weather.measure(unspec, unspec)
+            ww = minOf(weather.measuredWidth, wMax); wh = weather.measuredHeight
+            if (wh <= topH) break
+            wBig *= 0.88f; wSmall = (wSmall * 0.9f).coerceAtLeast(dpf(7f))
+        }
+        // Soat: eng katta, lekin chapdagi bo'sh joyga to'liq sig'adigan o'lcham
+        var ts = minOf(topH / 1.45f, (W - ww - dp(8)) / 2.7f).coerceAtLeast(dpf(14f))
+        for (k in 0 until 14) {
+            val ds = (ts * 0.19f).coerceIn(dpf(8f), dpf(20f))
+            time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
+            date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
+            clockBox.measure(unspec, unspec)
+            if (clockBox.measuredWidth + ww + dp(6) <= W && clockBox.measuredHeight <= topH) break
+            if (ts <= dpf(14f)) break
+            ts *= 0.92f
+        }
+        date.maxWidth = (W - ww - dp(6)).coerceAtLeast(dp(40))
+        date.ellipsize = android.text.TextUtils.TruncateAt.END
         // Gradient soat: oqdan rang tusiga
         if (st == 1) time.post {
             val w = time.paint.measureText("00:00").coerceAtLeast(1f)
@@ -4298,6 +4340,7 @@ class DashActivity : Activity() {
         weatherIcon.text = icon
         weatherTemp.text = temp
         weatherDesc.text = name
+        clockCard.post { layoutSideButtons() }
     }
 
     private fun bestKnownLocation(): Location? {
