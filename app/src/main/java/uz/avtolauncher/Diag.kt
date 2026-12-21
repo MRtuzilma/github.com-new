@@ -30,7 +30,6 @@ object Diag {
     @Synchronized
     fun log(msg: String) {
         val line = fmt.format(Date()) + "  " + msg
-        android.util.Log.i("AvtoDiag", msg)
         lines.addLast(line)
         while (lines.size > 150) lines.removeFirst()
         try {

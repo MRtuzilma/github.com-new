@@ -456,8 +456,6 @@ class DashActivity : Activity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun dpf(v: Float): Float = v * resources.displayMetrics.density
     private var mapCard: FrameLayout? = null
-    /** Klassik joylashuvda xarita turadigan joy (xaritaning o'zi hech qachon ko'chirilmaydi). */
-    private var mapPlace: View? = null
     private var lmap: LauncherMap? = null
     private var uiStarted = false
     private fun builtinMap() = prefs().getBoolean("builtin_map", true)
@@ -487,13 +485,7 @@ class DashActivity : Activity() {
         }
         card.addView(m, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         card.visibility = View.GONE
-        // Xarita (MapLibre) ota-ko'rinishdan olib tashlanganda yiqilishi mumkin — shuning uchun u doim
-        // root'da turadi, faqat joyi va o'lchami o'zgaradi.
-        val place = View(this).apply { visibility = View.GONE }
-        content.addView(place)
-        mapPlace = place
-        (root as FrameLayout).addView(card, 1, FrameLayout.LayoutParams(0, 0).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.START })
-        place.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (skinActive == 0) root.post { syncMapToPlace() } }
+        content.addView(card)
         mapCard = card
         lmap = m
         m.onFullToggle = { toggleMapFull() }
@@ -507,9 +499,6 @@ class DashActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_dash)
-        dateView = findViewById(R.id.dateClock)
-        btnRowV = findViewById(R.id.btnRow)
-        clockInnerV = findViewById(R.id.clockInner)
         // Ekran yoniq turishini BT Ekran boshqaradi (Bluetooth ulanganda yoniq, uzilganda bloklanadi)
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -616,8 +605,6 @@ class DashActivity : Activity() {
         btnApp2.setOnLongClickListener { pickSlotApp("slot_custom"); true }
         refreshSlotIcons()
         setupInfoCells()
-        setupSkinButton()
-        registerTestHook()
         clockCard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clockCard.post { layoutSideButtons() } }
         btnRestore = findViewById(R.id.btnRestore)
         btnRestoreNav = findViewById(R.id.btnRestoreNav)
@@ -657,12 +644,6 @@ class DashActivity : Activity() {
         // Spidometr ustida surish — yorqinlik (oddiy va safar rejimida ham)
         infoSwipe.brightnessAreas = listOf(gaugeHolder, findViewById(R.id.tripGaugeHolder))
 
-        if (prefs().getBoolean("skin_busy", false)) {
-            // Oldingi safar ko'rinish qurilayotganda ilova yopilib qolgan — oddiy ko'rinishga qaytamiz
-            prefs().edit().putInt("skin", 1).putBoolean("skin_busy", false).apply()
-            Diag.log("Oldingi ko'rinish ilovani yopib qo'ygan — 1-ko'rinishga qaytildi")
-            root.postDelayed({ Toast.makeText(this, "Oldingi ko'rinishda xato bo'ldi — oddiy ko'rinish yoqildi", Toast.LENGTH_LONG).show() }, 1500)
-        }
         setupMap()
         setupVideo(savedInstanceState)
         setupSession()
@@ -763,10 +744,9 @@ class DashActivity : Activity() {
     }
 
     override fun onStop() {
-        try { unregisterReceiver(timeTickReceiver) } catch (_: Exception) {}
         handler.removeCallbacks(smallCtl)
         uiStarted = false
-        try { updateMapRun() } catch (e: Throwable) { Diag.log("XATO: xarita to'xtatilmadi: $e") }
+        updateMapRun()
         Trip.flush(applicationContext)
         // GPS to'xtatilmaydi: video butun ekranda yoki boshqa ilova ochiq bo'lsa ham
         // tezlik va masofa hisoblanib turadi (launcher qaytganda spidometr darhol ishlaydi)
@@ -798,25 +778,7 @@ class DashActivity : Activity() {
         super.onStop()
     }
 
-    /** Sinov uchun (faqat debug yig'ilmada): adb orqali ko'rinishni almashtirish. */
-    private var testRx: android.content.BroadcastReceiver? = null
-
-    private fun registerTestHook() {
-        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
-        val rx = object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                val id = i.getIntExtra("id", 1)
-                Diag.log("SINOV: ko'rinish $id")
-                setSkin(id)
-            }
-        }
-        val f = android.content.IntentFilter("uz.avtolauncher.TEST_SKIN")
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, Context.RECEIVER_EXPORTED) else registerReceiver(rx, f)
-        testRx = rx
-    }
-
     override fun onDestroy() {
-        try { testRx?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         try { netCb?.let { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } } catch (e: Exception) { }
         if (::offline.isInitialized) offline.stop()
         try { lmap?.destroy() } catch (e: Throwable) { }
@@ -911,7 +873,6 @@ class DashActivity : Activity() {
 
     @Deprecated("Activity API")
     override fun onBackPressed() {
-        if (s25Full) { setFull25(false); return }
         when {
             statOverlay.visibility == View.VISIBLE -> closeStat()
             customView != null -> hideCustomView()
@@ -1183,18 +1144,17 @@ class DashActivity : Activity() {
             wideLayout = wide
             applyClip()
         }
-        if (applySkinIfNeeded(wide)) return
         content.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         if (wide) {
             videoCard.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f).apply { marginEnd = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             // Launcher xaritasi — Navigator o'rnida, ekranning 1/3 qismi
-            mapPlace?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f).apply { marginStart = gap }
+            mapCard?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f).apply { marginStart = gap }
         } else if (mapWanted()) {
             // Telefon (tik): tepada video, o'rtada spidometr va soat, pastda xarita
             videoCard.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.85f).apply { bottomMargin = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.05f)
-            mapPlace?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.25f).apply { topMargin = gap }
+            mapCard?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.25f).apply { topMargin = gap }
         } else {
             videoCard.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = gap }
             infoSwipe.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.55f)
@@ -1204,7 +1164,6 @@ class DashActivity : Activity() {
         val showMap = mapWanted()
         mapCard?.let { mc ->
             val v = if (showMap) View.VISIBLE else View.GONE
-            mapPlace?.visibility = v
             if (mc.visibility != v) { mc.visibility = v; updateMapRun() }
         }
         // Xarita butun ekranda: video va ma'lumot panellari yashiriladi
@@ -1213,7 +1172,7 @@ class DashActivity : Activity() {
         if (mapFull) {
             videoCard.visibility = View.GONE
             infoSwipe.visibility = View.GONE
-            mapPlace?.layoutParams = if (wide) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            mapCard?.layoutParams = if (wide) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         } else {
             videoCard.visibility = View.VISIBLE
@@ -1245,413 +1204,13 @@ class DashActivity : Activity() {
             tripStats.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         content.requestLayout()
-        root.post { syncMapToPlace() }
-    }
-
-    /** Klassik joylashuvda: xaritani o'z joyiga (placeholder ustiga) qo'yish. */
-    private fun syncMapToPlace() {
-        if (skinActive != 0) return
-        val p = mapPlace ?: return
-        if (p.visibility != View.VISIBLE || p.width == 0) return
-        val a = IntArray(2); val b = IntArray(2)
-        p.getLocationInWindow(a); root.getLocationInWindow(b)
-        placeMap(a[0] - b[0], a[1] - b[1], p.width, p.height)
-    }
-
-    private fun placeMap(l: Int, t: Int, w: Int, h: Int) {
-        val mc = mapCard ?: return
-        val lp = mc.layoutParams as? FrameLayout.LayoutParams ?: return
-        if (lp.leftMargin == l && lp.topMargin == t && lp.width == w && lp.height == h) return
-        lp.leftMargin = l; lp.topMargin = t; lp.width = w; lp.height = h
-        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
-        mc.layoutParams = lp
-    }
-
-    // =================== Ko'rinishlar (dizayn variantlari) ===================
-
-    private fun skinId(): Int = prefs().getInt("skin", 1).let { if (it in Skins.ORDER) it else 1 }
-    private var skinActive = 0
-    private var skinHost: SkinLayout? = null
-    private var skinBtn: ImageButton? = null
-    private val skinWraps = ArrayList<FrameLayout>()
-    private var savedDockLp: ViewGroup.LayoutParams? = null
-    private var savedRowLp: ViewGroup.LayoutParams? = null
-    private var s25Video: FrameLayout? = null
-    private var s25Gauge: FrameLayout? = null
-
-    private fun skinWanted(wide: Boolean): Boolean =
-        skinId() in Skins.CUSTOM && wide && !inMultiWindow && builtinMap() && !expanded && !mapFull && mapCard != null
-
-    /** relayout() boshida chaqiriladi: maxsus ko'rinish kerak bo'lsa quradi va true qaytaradi. */
-    private fun applySkinIfNeeded(wide: Boolean): Boolean {
-        if (skinWanted(wide)) {
-            if (skinActive != skinId()) {
-                try { buildSkin(skinId()) } catch (e: Throwable) {
-                    Diag.log("XATO: ko'rinish ${skinId()} qurilmadi: $e\n" + android.util.Log.getStackTraceString(e).take(1500))
-                    try { teardownSkin() } catch (_: Throwable) {}
-                    prefs().edit().putInt("skin", 1).apply()
-                    Toast.makeText(this, "Bu ko'rinishda xato chiqdi — oddiy ko'rinishga qaytildi", Toast.LENGTH_LONG).show()
-                    return false
-                }
-            }
-            mapCard?.let { if (it.visibility != View.VISIBLE) { it.visibility = View.VISIBLE; updateMapRun() } }
-            return true
-        }
-        if (skinActive != 0) teardownSkin()
-        return false
-    }
-
-    private fun setSkin(id: Int) {
-        prefs().edit().putInt("skin", id).apply()
-        try {
-            if (skinActive != 0) teardownSkin()
-            applyTheme()
-            relayout()
-        } catch (e: Throwable) {
-            Diag.log("XATO: ko'rinishni almashtirish: $e\n" + android.util.Log.getStackTraceString(e).take(1500))
-            prefs().edit().putInt("skin", 1).apply()
-        }
-        Toast.makeText(this, "Ko'rinish: " + (Skins.NAMES[id] ?: id.toString()), Toast.LENGTH_SHORT).show()
-        Diag.log("Ko'rinish tanlandi: $id")
-    }
-
-    private fun showSkinPicker() {
-        val ids = Skins.ORDER
-        val names = ids.map { Skins.NAMES[it] ?: it.toString() }.toTypedArray()
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("Launcher ko'rinishi")
-            .setSingleChoiceItems(names, ids.indexOf(skinId())) { d, i -> d.dismiss(); setSkin(ids[i]) }
-            .show()
-    }
-
-    /** Dock'dagi ko'rinish tugmasi: bosish — keyingisi, uzoq bosish — ro'yxat. */
-    private fun setupSkinButton() {
-        val b = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_palette)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            contentDescription = "Ko'rinishni almashtirish"
-            setOnClickListener { setSkin(Skins.next(skinId())) }
-            setOnLongClickListener { showSkinPicker(); true }
-        }
-        val idx = dockCard.indexOfChild(btnNext) + 1
-        dockCard.addView(b, idx, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
-        skinBtn = b
-        btnRowV.addOnLayoutChangeListener { _, l, t, r, bt, ol, ot, orr, ob ->
-            if (r - l != orr - ol || bt - t != ob - ot) btnRowV.post { fitDetachedButtons() }
-        }
-    }
-
-    private fun styleSkinButton() {
-        val b = skinBtn ?: return
-        b.background = if (skinActive in Skins.GLASS) GlassDrawable(dpf(24f)) else neu(NeuDrawable.OVAL, 0, 4.5f, NeuDrawable.BUTTON)
-        b.imageTintList = LauncherTheme.tint(if (skinActive in Skins.GLASS) Color.WHITE else pal.accent)
-    }
-
-    private fun wrap(v: View, bg: android.graphics.drawable.Drawable?, pad: Int): FrameLayout {
-        (v.parent as? ViewGroup)?.removeView(v)
-        val f = FrameLayout(this)
-        f.background = bg
-        f.setPadding(pad, pad, pad, pad)
-        f.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        skinWraps.add(f)
-        return f
-    }
-
-    private fun neuCard() = neu(NeuDrawable.RECT, 26, 7f, NeuDrawable.RAISED)
-    private fun neuPad() = NeuDrawable.margin(dpf(7f)).toInt() + dp(4)
-
-    /** 6 ta tugmani soat kartasidan chiqarib, alohida panelga qo'yish. */
-    private fun detachButtons(vertical: Boolean): LinearLayout {
-        val row = btnRowV
-        if (savedRowLp == null) savedRowLp = row.layoutParams
-        (row.parent as? ViewGroup)?.removeView(row)
-        row.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        for (i in 0 until row.childCount) {
-            row.getChildAt(i).layoutParams = LinearLayout.LayoutParams(
-                if (vertical) ViewGroup.LayoutParams.MATCH_PARENT else 0,
-                if (vertical) 0 else ViewGroup.LayoutParams.MATCH_PARENT, 1f
-            ).apply { if (i > 0) { if (vertical) topMargin = dp(8) else marginStart = dp(8) } }
-        }
-        for (b in listOf(btnNav, btnTaxi, btnWb, btnTheme, btnApp1, btnApp2)) b.setPadding(dp(6), dp(6), dp(6), dp(6))
-        row.post { fitDetachedButtons() }
-        return row
-    }
-
-    /** Alohida paneldagi tugmalar: belgi doim ko'rinsin, joy yetmasa yozuv yashiriladi. */
-    private fun fitDetachedButtons() {
-        if (!buttonsDetached()) return
-        val c = btnRowV.getChildAt(0) ?: return
-        if (c.width == 0 || c.height == 0) { btnRowV.post { fitDetachedButtons() }; return }
-        val side = minOf(c.width, c.height)
-        val showLbl = infoStyle() == 0 && c.height >= dp(58) && c.width >= dp(54)
-        val iconSpace = c.height - (if (showLbl) dp(16) else 0)
-        val pad = ((minOf(iconSpace, c.width) - minOf(dp(30), (side * 0.62f).toInt())) / 2).coerceIn(dp(2), dp(14))
-        for (i in cellLblIds.indices) btnRowV.findViewById<View>(cellLblIds[i])?.visibility = if (showLbl) View.VISIBLE else View.GONE
-        for (b in cellButtons()) if (b.paddingTop != pad) b.setPadding(pad, pad, pad, pad)
-    }
-
-    private fun restoreButtons() {
-        val row = btnRowV
-        val inner = clockInnerV
-        if (row.parent === inner) return
-        (row.parent as? ViewGroup)?.removeView(row)
-        row.orientation = LinearLayout.HORIZONTAL
-        for (i in 0 until row.childCount) {
-            row.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                .apply { if (i > 0) marginStart = dp(6) }
-        }
-        inner.addView(row, savedRowLp ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(62)).apply { topMargin = dp(8) })
-    }
-
-    private fun buttonsDetached() = btnRowV.parent !== clockInnerV
-
-    private fun buildSkin(id: Int) {
-        if (skinActive != 0) teardownSkin()
-        val map = mapCard ?: return
-        val rootF = root as FrameLayout
-        if (savedDockLp == null) savedDockLp = dockCard.layoutParams
-        prefs().edit().putBoolean("skin_busy", true).commit()
-        handler.postDelayed({ prefs().edit().putBoolean("skin_busy", false).apply() }, 6000)
-        for (v in listOf(videoCard, gaugeHolder, clockCard, dockCard)) (v.parent as? ViewGroup)?.removeView(v)
-        val host = SkinLayout(this)
-        host.onExternal = { _, l, t, w, h -> root.post { if (skinHost === host) placeMap(l, t, w, h) } }
-        skinHost = host
-        skinActive = id
-        rootF.addView(host, rootF.indexOfChild(map) + 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        content.visibility = View.INVISIBLE
-        val glass = id in Skins.GLASS
-        val gp = dp(10)
-        fun gl(r: Float = 28f) = GlassDrawable(dpf(r * 0.75f))
-        when (id) {
-            2 -> {
-                host.add(videoCard, 20f, 20f, 430f, 242f)
-                host.add(wrap(gaugeHolder, neuCard(), neuPad()), 20f, 274f, 430f, 186f)
-                host.add(clockCard, 20f, 472f, 430f, 308f)
-                host.ext(map, 466f, 20f, 794f, 760f)
-                host.add(wrap(dockCard, PanelDrawable(dpf(22f), 0xE60D1222.toInt()), dp(4)), 494f, 684f, 738f, 84f)
-            }
-            5 -> {
-                host.add(wrap(detachButtons(true), neuCard(), neuPad()), 20f, 20f, 96f, 760f)
-                host.add(videoCard, 132f, 20f, 548f, 640f)
-                host.add(dockCard, 132f, 672f, 548f, 108f)
-                host.add(wrap(gaugeHolder, neuCard(), neuPad()), 696f, 20f, 276f, 300f)
-                host.add(clockCard, 984f, 20f, 276f, 300f)
-                host.ext(map, 696f, 336f, 564f, 444f)
-            }
-            10 -> {
-                val cluster = View(this).apply { background = neuCard() }
-                host.add(cluster, 20f, 20f, 1240f, 372f)
-                host.add(clockCard, 40f, 34f, 420f, 344f)
-                host.add(gaugeHolder, 476f, 28f, 340f, 356f)
-                host.add(dockCard, 832f, 150f, 408f, 108f)
-                host.add(videoCard, 20f, 408f, 683f, 372f)
-                host.ext(map, 719f, 408f, 541f, 372f)
-            }
-            11 -> {
-                host.ext(map, 20f, 20f, 780f, 656f)
-                host.add(wrap(gaugeHolder, PanelDrawable(dpf(22f), 0xE00C1020.toInt()), dp(6)), 40f, 84f, 230f, 230f)
-                host.add(wrap(detachButtons(false), neuCard(), neuPad()), 20f, 688f, 780f, 92f)
-                host.add(clockCard, 816f, 20f, 444f, 216f)
-                host.add(videoCard, 816f, 248f, 444f, 412f)
-                host.add(dockCard, 816f, 672f, 444f, 108f)
-            }
-            22 -> {
-                host.ext(map, 320f, 20f, 640f, 640f)
-                val left = View(this).apply { background = gl() }
-                host.add(left, 20f, 50f, 380f, 600f)
-                host.add(videoCard, 34f, 64f, 352f, 198f)
-                host.add(clockCard, 34f, 270f, 352f, 372f)
-                host.add(wrap(gaugeHolder, gl(), gp), 900f, 80f, 360f, 400f)
-                host.add(wrap(dockCard, gl(32f), dp(4)), 160f, 684f, 960f, 96f)
-            }
-            25 -> {
-                host.ext(map, 0f, 0f, 1280f, 800f)
-                // Xarita ustida o'qilishi uchun — to'qroq shisha
-                fun gl(r: Float = 28f) = PanelDrawable(dpf(r * 0.75f), 0xCC0B0F24.toInt(), 0x44FFFFFF)
-                val v = wrap(videoCard, gl(), gp)
-                s25Video = v
-                host.add(v, 20f, 20f, 380f, 224f)
-                host.add(wrap(clockCard, gl(), gp), 20f, 256f, 380f, 404f)
-                val g = wrap(gaugeHolder, gl(), gp)
-                s25Gauge = g
-                host.add(g, 920f, 84f, 340f, 390f)
-                host.add(wrap(dockCard, gl(32f), dp(4)), 420f, 684f, 840f, 96f)
-                s25Moving = false
-                host.post { g.translationX = (host.width - g.left).toFloat() + dp(40); g.scaleX = 0.6f; g.scaleY = 0.6f }
-            }
-            28 -> {
-                host.add(wrap(clockCard, gl(), gp), 20f, 20f, 270f, 372f)
-                host.add(videoCard, 310f, 20f, 660f, 372f)
-                host.add(wrap(gaugeHolder, gl(), gp), 990f, 20f, 270f, 372f)
-                host.ext(map, 20f, 412f, 470f, 252f)
-                host.add(wrap(dockCard, gl(), dp(8)), 510f, 412f, 750f, 252f)
-                host.add(wrap(detachButtons(false), gl(32f), dp(10)), 140f, 684f, 1000f, 96f)
-            }
-        }
-        skinRestyle()
-        updateMapRun()
-        applyClip()
-        clockCard.post { layoutSideButtons(true) }
-        wakeVideoSurface()
-        if (ytPlaying) handler.postDelayed({ keepPlaying() }, 400)
-        Diag.log("Ko'rinish qurildi: $id")
-    }
-
-    private fun teardownSkin() {
-        val host = skinHost ?: return
-        handler.removeCallbacks(s25FullRun)
-        s25Full = false
-        for (v in listOf<View>(videoCard, gaugeHolder, clockCard, dockCard)) {
-            (v.parent as? ViewGroup)?.removeView(v)
-            v.translationX = 0f; v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f
-        }
-        restoreButtons()
-        for (w in skinWraps) w.removeAllViews()
-        skinWraps.clear()
-        (root as FrameLayout).removeView(host)
-        skinHost = null
-        skinActive = 0
-        s25Video = null; s25Gauge = null; s25Moving = false
-        content.addView(videoCard, 0)
-        topRow.addView(gaugeHolder, 0)
-        topRow.addView(clockCard)
-        (infoColumn as LinearLayout).addView(dockCard, savedDockLp ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)))
-        content.visibility = View.VISIBLE
-        root.post { syncMapToPlace() }
-        applyTheme()
-        applyClip()
-        wakeVideoSurface()
-        if (ytPlaying) handler.postDelayed({ keepPlaying() }, 400)
-    }
-
-    /** Ko'rinishga xos fon va ranglar (applyTheme'dan keyin ham chaqiriladi). */
-    private fun skinRestyle() {
-        styleSkinButton()
-        val id = skinActive
-        if (id == 0) return
-        val glass = id in Skins.GLASS
-        if (glass) {
-            val base = if (id == 28) 0xFF1A0B1E.toInt() else 0xFF0B0820.toInt()
-            root.background = when (id) {
-                28 -> BlobDrawable(base, listOf(floatArrayOf(-140f, -140f, 600f), floatArrayOf(840f, -120f, 560f), floatArrayOf(380f, 460f, 640f)),
-                    intArrayOf(0xAAF97316.toInt(), 0xAAEC4899.toInt(), 0x887C3AED.toInt()))
-                else -> BlobDrawable(base, listOf(floatArrayOf(-100f, -120f, 560f), floatArrayOf(840f, 120f, 520f), floatArrayOf(380f, 420f, 600f)),
-                    intArrayOf(0x997C3AED.toInt(), 0x8806B6D4.toInt(), 0x77F97316.toInt()))
-            }
-            window.statusBarColor = base
-            window.navigationBarColor = base
-            for (v in listOf<View>(clockCard, dockCard, videoCard)) v.background = null
-            videoCard.setPadding(0, 0, 0, 0)
-            clockCard.setPadding(dp(6), dp(6), dp(6), dp(6))
-            dockCard.setPadding(dp(10), 0, dp(10), 0)
-            videoCard.findViewById<CornerMaskView>(R.id.videoMask).setColor(Color.TRANSPARENT)
-            lmap?.setColors(base, false)
-            mapCard?.background = null
-            mapCard?.setPadding(0, 0, 0, 0)
-            val accent = when (id) { 28 -> 0xFFFB923C.toInt(); else -> 0xFF22D3EE.toInt() }
-            gauge.setPalette(pal.copy(accent = accent))
-            // Shisha ustida matnlar oq bo'lsin
-            clockCard.findViewById<TextClock>(R.id.timeClock).setTextColor(Color.WHITE)
-            weatherTemp.setTextColor(Color.WHITE)
-            weatherIcon.setTextColor(Color.WHITE)
-            compassText.setTextColor(Color.WHITE)
-        } else {
-            // Ko'rinishning o'z kartalari ham joriy rangga moslanadi
-            skinHost?.let { h -> for (i in 0 until h.childCount) { val c = h.getChildAt(i); if (c.background is NeuDrawable && c !== videoCard && c !== clockCard && c !== dockCard && c !== mapCard) c.background = neuCard() } }
-            if (id == 11 || id == 2) { mapCard?.background = null; mapCard?.setPadding(0, 0, 0, 0) }
-        }
-    }
-
-    // ---- 25-ko'rinish: tezlikka qarab video ↔ spidometr, to'xtaganda video to'liq ekranga ----
-    private var s25Moving = false
-    private var s25Full = false
-    private var s25AboveSince = 0L
-    private var s25BelowSince = 0L
-    private var s25ShownAt = 0L
-    private var s25Peak = 0f
-    private var s25SavedRect: android.graphics.RectF? = null
-
-    private val s25FullRun = Runnable { setFull25(true) }
-
-    private fun skinSpeed(kmh: Float) {
-        if (skinActive != 25) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!s25Moving) {
-            if (kmh >= 20f) { if (s25AboveSince == 0L) s25AboveSince = now } else s25AboveSince = 0L
-            val cooled = now - s25ShownAt > 8000 || kmh >= 30f
-            if (s25AboveSince > 0 && now - s25AboveSince >= 2000 && cooled) { s25Peak = kmh; setMoving25(true) }
-        } else {
-            s25Peak = maxOf(s25Peak, kmh)
-            val back = kmh < 12f || (kmh <= 30f && kmh <= s25Peak - 6f)
-            if (back) { if (s25BelowSince == 0L) s25BelowSince = now } else s25BelowSince = 0L
-            if (s25BelowSince > 0 && now - s25BelowSince >= 1500) { s25ShownAt = now; setMoving25(false) }
-        }
-        // To'xtash: 15 soniyadan keyin video to'liq ekranga
-        if (kmh < 3f) {
-            if (!s25Full && !s25Wait) { s25Wait = true; handler.postDelayed(s25FullRun, 15_000) }
-        } else {
-            handler.removeCallbacks(s25FullRun)
-            s25Wait = false
-            if (s25Full && kmh >= 6f) setFull25(false)
-        }
-    }
-
-    private var s25Wait = false
-
-    private fun setMoving25(on: Boolean) {
-        val host = skinHost ?: return
-        val v = s25Video ?: return
-        val g = s25Gauge ?: return
-        if (s25Moving == on) return
-        s25Moving = on
-        if (on && s25Full) setFull25(false)
-        val dur = 1400L
-        val ease = android.view.animation.AccelerateDecelerateInterpolator()
-        val outLeft = -(v.right + dp(40)).toFloat()
-        val outRight = (host.width - g.left + dp(40)).toFloat()
-        if (on) {
-            v.animate().translationX(outLeft).scaleX(0.85f).scaleY(0.85f).alpha(0.4f).setDuration(dur).setInterpolator(ease).start()
-            g.animate().translationX(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(dur).setInterpolator(ease).start()
-        } else {
-            g.animate().translationX(outRight).scaleX(0.6f).scaleY(0.6f).alpha(0.6f).setDuration(dur).setInterpolator(ease).start()
-            v.animate().translationX(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(dur).setInterpolator(ease).start()
-        }
-        Diag.log("25-ko'rinish: " + if (on) "harakat — spidometr" else "sekin — video")
-    }
-
-    private fun setFull25(on: Boolean) {
-        s25Wait = false
-        val host = skinHost ?: return
-        val v = s25Video ?: return
-        if (skinActive != 25 || s25Full == on) return
-        if (on && (s25Moving || webAway || expanded)) return
-        s25Full = on
-        if (on) {
-            s25SavedRect = host.rectOf(v)
-            v.bringToFront()
-            v.setPadding(0, 0, 0, 0)
-            v.background = null
-            web.evaluateJavascript("document.documentElement.classList.toggle('avto-clip', true);", null)
-            host.animateRect(v, android.graphics.RectF(0f, 0f, 1280f, 800f), 500)
-        } else {
-            val r = s25SavedRect ?: android.graphics.RectF(20f, 20f, 400f, 244f)
-            host.animateRect(v, r, 500) {
-                v.background = PanelDrawable(dpf(21f), 0xCC0B0F24.toInt(), 0x44FFFFFF)
-                v.setPadding(dp(10), dp(10), dp(10), dp(10))
-                // Boshqa kartalar yana ustda bo'lishi uchun
-                for (i in 0 until host.childCount) host.getChildAt(i).takeIf { it !== v && it !== mapCard }?.bringToFront()
-                applyClip()
-            }
-        }
-        Diag.log("25-ko'rinish: video " + if (on) "to'liq ekranga (to'xtab turibdi)" else "joyiga")
     }
 
     // =================== Dizayn (neumorfik) ===================
 
     private val themeCheck = object : Runnable {
         override fun run() {
-            if (appliedDay != LauncherTheme.palette(this@DashActivity, forceDay = skinId() == 6, forceNight = skinId() in Skins.GLASS).isDay) applyTheme()
+            if (appliedDay != LauncherTheme.isDay(this@DashActivity)) applyTheme()
             handler.postDelayed(this, THEME_CHECK_MS)
         }
     }
@@ -1660,7 +1219,7 @@ class DashActivity : Activity() {
         NeuDrawable(pal, shape, dpf(radiusDp.toFloat()), dpf(depthDp), mode, highlight)
 
     private fun applyTheme() {
-        pal = LauncherTheme.palette(this, forceDay = skinId() == 6, forceNight = skinId() in Skins.GLASS)
+        pal = LauncherTheme.palette(this)
         appliedDay = pal.isDay
         root.setBackgroundColor(pal.surface)
         window.statusBarColor = pal.surface
@@ -1742,7 +1301,6 @@ class DashActivity : Activity() {
         gpsHint.setTextColor(pal.textDim)
 
         buildDock()
-        skinRestyle()
     }
 
     private fun showThemeMenu() {
@@ -1766,8 +1324,7 @@ class DashActivity : Activity() {
             "🏫  Maktab/bog'cha ogohlantirishi: " + (if (eduWarnOn()) "yoqiq" else "o'chiq"),
             "🌍  Hudud tezliklari: shahar ${SpeedZone.Zone.CITY.limit} · qishloq ${SpeedZone.Zone.SETTLEMENT.limit} · tashqari ${SpeedZone.Zone.OPEN.limit} · trassa ${SpeedZone.Zone.HIGHWAY.limit}",
             "🗺  Xaritani fayldan yuklash (uz.pmtiles)",
-            "🎞  Internetsiz videolar (AvtoVideo papkasi)",
-            "🖼  Launcher ko'rinishi: " + (Skins.NAMES[skinId()] ?: "")
+            "🎞  Internetsiz videolar (AvtoVideo papkasi)"
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Sozlamalar")
@@ -1816,7 +1373,6 @@ class DashActivity : Activity() {
                     16 -> editZoneLimits()
                     17 -> pickMapFile()
                     18 -> showOfflinePanel()
-                    19 -> showSkinPicker()
                     8 -> {
                         val on = !bgPlayEnabled()
                         prefs().edit().putBoolean("bg_play", on).apply()
@@ -2202,15 +1758,6 @@ class DashActivity : Activity() {
             if (resultCode == RESULT_OK) data?.data?.let { importMap(it) }
             return
         }
-        if (requestCode == REQ_CLIPS) {
-            if (resultCode == RESULT_OK && data != null) {
-                val uris = ArrayList<android.net.Uri>()
-                data.clipData?.let { cd -> for (i in 0 until cd.itemCount) uris.add(cd.getItemAt(i).uri) }
-                if (uris.isEmpty()) data.data?.let { uris.add(it) }
-                importClips(uris)
-            }
-            return
-        }
         if (requestCode != REQ_PICK || resultCode != RESULT_OK || data == null) return
         val slot = data.getIntExtra(AppDrawerActivity.EXTRA_SLOT, -1)
         val key = data.getStringExtra(AppDrawerActivity.EXTRA_KEY) ?: return
@@ -2408,10 +1955,9 @@ class DashActivity : Activity() {
     }
 
     private fun chipIcon(tv: TextView, res: Int, color: Int) {
-        if (chipIconPx == 0 && clockCard.width > 0) { tv.setCompoundDrawablesRelative(null, null, null, null); return }
         val d = getDrawable(res)?.mutate() ?: return
         d.setTint(color)
-        val s = if (chipIconPx > 0) chipIconPx else dp(16)
+        val s = dp(16)
         d.setBounds(0, 0, s, s)
         tv.setCompoundDrawablesRelative(d, null, null, null)
     }
@@ -2603,7 +2149,6 @@ class DashActivity : Activity() {
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (isDestroyed) return
             root.postDelayed({
                 updateStatus()
                 onNetworkMaybeBack()
@@ -3212,7 +2757,7 @@ class DashActivity : Activity() {
      */
     private fun applyClip() {
         if (!::web.isInitialized) return
-        val clip = expandStage >= 1 || webAway || !wideLayout || (skinActive != 0 && skinActive != 5)
+        val clip = expandStage >= 1 || webAway || !wideLayout
         val small = expandStage == 0 && !webAway
         web.evaluateJavascript(
             "document.documentElement.classList.toggle('avto-clip', $clip);" +
@@ -3784,7 +3329,7 @@ class DashActivity : Activity() {
     // Ikki ko'rinish: 0 — "Shisha", 1 — "Gradient soat". O'ngga surish — Gradient, chapga — Shisha.
     private val cellIds = intArrayOf(R.id.cell0, R.id.cell1, R.id.cell2, R.id.cell3, R.id.cell4, R.id.cell5)
     private val cellLblIds = intArrayOf(R.id.cellLbl0, R.id.cellLbl1, R.id.cellLbl2, R.id.cellLbl3, R.id.cellLbl4, R.id.cellLbl5)
-    private fun infoStyle() = if (skinId() == 6) 0 else getSharedPreferences("dash", MODE_PRIVATE).getInt("info_style", 0)
+    private fun infoStyle() = getSharedPreferences("dash", MODE_PRIVATE).getInt("info_style", 0)
 
     private fun cellButtons() = listOf(btnNav, btnTaxi, btnWb, btnTheme, btnApp1, btnApp2)
 
@@ -3794,7 +3339,7 @@ class DashActivity : Activity() {
     private fun setupInfoCells() {
         val btns = cellButtons()
         cellIds.forEachIndexed { i, id ->
-            val cell = btnRowV.findViewById<View>(id)
+            val cell = findViewById<View>(id)
             cell.setOnClickListener { btns[i].performClick() }
             cell.setOnLongClickListener { btns[i].performLongClick() }
         }
@@ -3802,7 +3347,7 @@ class DashActivity : Activity() {
     }
 
     private fun switchInfoStyle(to: Int) {
-        val inner: View = clockInnerV
+        val inner = findViewById<View>(R.id.clockInner)
         if (to == infoStyle()) {
             // Shu ko'rinishda turibdi — yengil "tebranish"
             inner.animate().translationX(if (to == 1) -dpf(14f) else dpf(14f)).setDuration(90)
@@ -3831,9 +3376,9 @@ class DashActivity : Activity() {
         val btns = cellButtons()
         val colors = cellColors()
         cellIds.forEachIndexed { i, id ->
-            val cell = btnRowV.findViewById<View>(id)
+            val cell = findViewById<View>(id)
             cell.background = CellBg(pal, 16 * d, d).apply { style = st; stripe = colors[i] }
-            btnRowV.findViewById<TextView>(cellLblIds[i]).apply {
+            findViewById<TextView>(cellLblIds[i]).apply {
                 visibility = if (st == 0) View.VISIBLE else View.GONE
                 setTextColor(LauncherTheme.withAlpha(pal.text, 0xC8))
             }
@@ -3851,90 +3396,47 @@ class DashActivity : Activity() {
             chip.setTextColor(pal.text)
             chip.typeface = Typeface.create(if (st == 1) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
         }
-        val time = clockCard.findViewById<TextClock>(R.id.timeClock)
+        val time = findViewById<TextClock>(R.id.timeClock)
         time.typeface = Typeface.create(if (st == 1) "sans-serif-medium" else "sans-serif-light", Typeface.NORMAL)
         time.letterSpacing = if (st == 1) -0.03f else -0.02f
         time.paint.shader = null
-        clockCard.findViewById<TextView>(R.id.dateClock).setTextColor(if (st == 1) LauncherTheme.withAlpha(pal.text, 0xCC) else pal.accent)
-        btnRowV.requestLayout()
-        clockCard.post { layoutSideButtons(true) }
-        btnRowV.post { fitDetachedButtons() }
+        findViewById<TextView>(R.id.dateClock).setTextColor(if (st == 1) LauncherTheme.withAlpha(pal.text, 0xCC) else pal.accent)
+        findViewById<View>(R.id.btnRow).layoutParams = findViewById<View>(R.id.btnRow).layoutParams
+        clockCard.post { layoutSideButtons() }
     }
 
     /** O'lchamlar kartaga moslanadi: soat qancha joy bo'lsa shuncha katta, hech narsa ustma-ust tushmaydi. */
-    private var chipIconPx = 0
-    private var fitKey = ""
-
-    private fun layoutSideButtons(force: Boolean = false) {
+    private fun layoutSideButtons() {
         if (clockCard.width == 0) return
         val st = infoStyle()
         val W = clockCard.width - clockCard.paddingLeft - clockCard.paddingRight
         val H = clockCard.height - clockCard.paddingTop - clockCard.paddingBottom
         if (W <= 0 || H <= 0) return
-        // Faqat o'lcham yoki matn o'zgarganda qayta moslanadi (aks holda cheksiz qayta chizish bo'ladi)
-        val key = "$W,$H,$st,${buttonsDetached()},${weatherTemp.text},${weatherDesc.text}"
-        if (!force && key == fitKey) return
-        fitKey = key
-        val sd = resources.displayMetrics.scaledDensity
-        val chipRow = clockCard.findViewById<View>(R.id.chipRow)
-        val btnRow: View = btnRowV
-        val chipH = (H * 0.14f).toInt().coerceIn(dp(24), dp(40))
-        val detached = buttonsDetached()
-        val btnH = if (detached) 0 else (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(36), dp(80))
+        val chipRow = findViewById<View>(R.id.chipRow)
+        val btnRow = findViewById<View>(R.id.btnRow)
+        val chipH = (H * 0.14f).toInt().coerceIn(dp(28), dp(40))
+        val btnH = (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(42), dp(80))
         fun setH(v: View, h: Int) { val lp = v.layoutParams; if (lp.height != h) { lp.height = h; v.layoutParams = lp } }
-        setH(chipRow, chipH); if (!detached) setH(btnRow, btnH)
+        setH(chipRow, chipH); setH(btnRow, btnH)
         // Belgilar o'lchami
-        if (!detached) for (b in cellButtons()) {
+        for (b in cellButtons()) {
             val pad = ((btnH - (if (st == 0) dp(16) else 0)) * 0.2f).toInt().coerceAtLeast(dp(4))
             if (b.paddingTop != pad) b.setPadding(pad, pad, pad, pad)
         }
-        // Holat tugmalari: tor kartada belgisiz, yozuv sig'adigan o'lchamda
-        val chipW = (W - dp(18)) / 4f
-        val iconPx = if (chipW < dp(66)) 0 else dp(15)
-        if (iconPx != chipIconPx) { chipIconPx = iconPx; updateStatus() }
-        val chipTs = minOf(chipH * 0.36f / sd, (chipW - iconPx - dp(10)) / sd / 2.6f).coerceIn(8f, 14f)
-        for (c in arrayOf(wifiChip, btChip, batteryChip, statusText)) if (abs(c.textSize / sd - chipTs) > 0.3f) c.textSize = chipTs
-        // Tepada soat (chapda) va ob-havo (o'ngda) — ikkalasi ham kartadan chiqmasin
-        val topH = (H - chipH - btnH - dp(14)).coerceAtLeast(dp(30))
-        val weather = clockCard.findViewById<LinearLayout>(R.id.weatherBox)
-        val clockBox = clockCard.findViewById<View>(R.id.clockBox)
-        val time = clockCard.findViewById<TextClock>(R.id.timeClock)
-        val date = clockCard.findViewById<TextView>(R.id.dateClock)
-        val compassWell = clockCard.findViewById<View>(R.id.compassWell)
-        val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        // Ob-havo: kartaning balandligiga qarab, eni 42% dan oshmasin
-        var wBig = (topH * 0.2f).coerceIn(dpf(11f), dpf(22f))
-        var wSmall = (topH * 0.11f).coerceIn(dpf(8f), dpf(13f))
-        val wMax = (W * 0.42f).toInt()
-        weatherDesc.maxWidth = wMax; compassText.maxWidth = wMax - dp(20)
-        weatherDesc.ellipsize = android.text.TextUtils.TruncateAt.END
-        compassText.ellipsize = android.text.TextUtils.TruncateAt.END
-        var ww = 0; var wh = 0
-        for (k in 0 until 8) {
-            weatherTemp.setTextSize(TypedValue.COMPLEX_UNIT_PX, wBig)
-            weatherIcon.setTextSize(TypedValue.COMPLEX_UNIT_PX, wBig * 0.85f)
-            weatherDesc.setTextSize(TypedValue.COMPLEX_UNIT_PX, wSmall)
-            compassText.setTextSize(TypedValue.COMPLEX_UNIT_PX, wSmall)
-            val cs = (wSmall * 1.5f).toInt()
-            compassWell.layoutParams = compassWell.layoutParams.apply { width = cs; height = cs }
-            weather.measure(unspec, unspec)
-            ww = minOf(weather.measuredWidth, wMax); wh = weather.measuredHeight
-            if (wh <= topH) break
-            wBig *= 0.88f; wSmall = (wSmall * 0.9f).coerceAtLeast(dpf(7f))
-        }
-        // Soat: eng katta, lekin chapdagi bo'sh joyga to'liq sig'adigan o'lcham
-        var ts = minOf(topH / 1.45f, (W - ww - dp(8)) / 2.7f).coerceAtLeast(dpf(14f))
-        for (k in 0 until 14) {
-            val ds = (ts * 0.19f).coerceIn(dpf(8f), dpf(20f))
-            time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
-            date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
-            clockBox.measure(unspec, unspec)
-            if (clockBox.measuredWidth + ww + dp(6) <= W && clockBox.measuredHeight <= topH) break
-            if (ts <= dpf(14f)) break
-            ts *= 0.92f
-        }
-        date.maxWidth = (W - ww - dp(6)).coerceAtLeast(dp(40))
-        date.ellipsize = android.text.TextUtils.TruncateAt.END
+        val chipTs = (chipH * 0.36f / resources.displayMetrics.scaledDensity).coerceIn(10f, 14f)
+        for (c in arrayOf(wifiChip, btChip, batteryChip, statusText)) if (abs(c.textSize / resources.displayMetrics.scaledDensity - chipTs) > 0.3f) c.textSize = chipTs
+        // Soat: tepadagi bo'sh joyga sig'adigan eng katta o'lcham
+        val topH = H - chipH - btnH - dp(14)
+        val weather = findViewById<View>(R.id.weatherBox)
+        val weatherW = if (weather.width > 0) weather.width else dp(90)
+        val time = findViewById<TextClock>(R.id.timeClock)
+        val date = findViewById<TextView>(R.id.dateClock)
+        val byH = topH / 1.32f
+        val byW = (W - weatherW - dp(10)) / 2.7f
+        val ts = minOf(byH, byW).coerceAtLeast(dpf(26f))
+        if (abs(time.textSize - ts) > 1.5f) time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
+        val ds = (ts * 0.19f).coerceIn(dpf(11f), dpf(20f))
+        if (abs(date.textSize - ds) > 1f) date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
         // Gradient soat: oqdan rang tusiga
         if (st == 1) time.post {
             val w = time.paint.measureText("00:00").coerceAtLeast(1f)
@@ -3948,9 +3450,9 @@ class DashActivity : Activity() {
         btnWb.setImageDrawable(appIcon(wb) ?: getDrawable(R.drawable.ic_taxi)?.mutate()?.apply { setTint(0xFFCB11AB.toInt()) })
         btnApp1.setImageDrawable(appIcon(slotPkg("slot_kontrakt")) ?: getDrawable(R.drawable.ic_plus_app))
         btnApp2.setImageDrawable(appIcon(slotPkg("slot_custom")) ?: getDrawable(R.drawable.ic_plus_app))
-        btnRowV.findViewById<TextView>(R.id.cellLbl2)?.text = "WB Taksi"
-        btnRowV.findViewById<TextView>(R.id.cellLbl4)?.text = appLabel(slotPkg("slot_kontrakt")) ?: "ContraCam"
-        btnRowV.findViewById<TextView>(R.id.cellLbl5)?.text = appLabel(slotPkg("slot_custom")) ?: "Qo'shish"
+        findViewById<TextView>(R.id.cellLbl2)?.text = "WB Taksi"
+        findViewById<TextView>(R.id.cellLbl4)?.text = appLabel(slotPkg("slot_kontrakt")) ?: "ContraCam"
+        findViewById<TextView>(R.id.cellLbl5)?.text = appLabel(slotPkg("slot_custom")) ?: "Qo'shish"
     }
 
     private fun appLabel(pkg: String?): String? {
@@ -4160,7 +3662,6 @@ class DashActivity : Activity() {
             val kmh = if (location.hasSpeed()) location.speed * 3.6f else 0f
             gauge.setSpeed(if (kmh < 2f) 0f else kmh)
             gaugeBig.setSpeed(if (kmh < 2f) 0f else kmh)
-            skinSpeed(kmh)
             lmap?.onLocation(location)
             if (speedLimitSetting() == -1) SpeedZone.onLocation(location)
             EduAlert.check(location) { onEdu(it) }
@@ -4333,22 +3834,14 @@ class DashActivity : Activity() {
     )
 
     /** Planshet tili qanday bo'lishidan qat'i nazar, sana o'zbekcha ko'rsatiladi. */
-    private var dateView: TextView? = null
-    private lateinit var btnRowV: LinearLayout
-    private lateinit var clockInnerV: LinearLayout
-
     private fun updateDate() {
-        if (isDestroyed) return
         val c = java.util.Calendar.getInstance()
         val text = "${uzDays[c.get(java.util.Calendar.DAY_OF_WEEK) - 1]}, ${c.get(java.util.Calendar.DAY_OF_MONTH)} ${uzMonths[c.get(java.util.Calendar.MONTH)]}"
-        val v = dateView ?: findViewById<TextView?>(R.id.dateClock)?.also { dateView = it }
-        v?.text = text
+        findViewById<TextView>(R.id.dateClock).text = text
     }
 
     private val timeTickReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            try { updateDate() } catch (e: Throwable) { Diag.log("XATO: sana yangilanmadi: $e") }
-        }
+        override fun onReceive(context: Context, intent: Intent) = updateDate()
     }
 
     // =================== Ob-havo ===================
@@ -4358,7 +3851,6 @@ class DashActivity : Activity() {
         weatherIcon.text = icon
         weatherTemp.text = temp
         weatherDesc.text = name
-        clockCard.post { layoutSideButtons() }
     }
 
     private fun bestKnownLocation(): Location? {
@@ -4688,133 +4180,25 @@ class DashActivity : Activity() {
         val ok = SetupActivity.mediaOk(this)
         val n = if (ok) offline.scan(this).size else -1
         val msg = buildString {
-            append("Internet uzilganda launcher YouTube o'rniga «AvtoVideo» papkasidagi kliplar va qo'shiqlarni qo'yadi. Internet qaytganda — yana YouTube.\n\n")
-            append("Papka: Ichki xotira › Movies › AvtoVideo (qo'shiqlar — Music › AvtoVideo)\n")
-            append(if (!ok) "❌ Videolarni o'qish ruxsati yo'q" else "📁 Hozir: $n ta fayl")
+            append("Internet uzilganda launcher YouTube o'rniga planshetdagi «AvtoVideo» papkasidagi video va qo'shiqlarni qo'yadi. Internet qaytganda — yana YouTube.\n\n")
+            append("Fayllarni joylash: planshet xotirasida «AvtoVideo» nomli papka oching (yoki Download/AvtoVideo) va MP4 / MP3 fayllarni shu yerga tashlang.\n\n")
+            append(if (!ok) "❌ Videolarni o'qish ruxsati yo'q" else "📁 Topilgan fayllar: $n ta").append('\n')
+            append("Avtomatik: ").append(if (offlineAuto()) "yoqiq" else "o'chiq")
         }
-        val items = ArrayList<Pair<String, () -> Unit>>()
-        if (!ok) items.add("🔓 Ruxsat berish" to { requestPermissions(SetupActivity.mediaPerms(), 95) })
-        items.add("➕ Klip/qo'shiq qo'shish (fayllarni tanlang)" to { pickClips() })
-        items.add("📂 Papkani ochish" to { openClipFolder() })
-        if (offOn()) items.add("⏹ To'xtatish (YouTube'ga qaytish)" to { manualOffline = false; offline.stop() })
-        else items.add("▶ Hozir qo'yish" to {
-            if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
-            if (offline.start()) { manualOffline = true; dashControls?.setActive(false) }
-            else Toast.makeText(this, "AvtoVideo papkasida fayl yo'q — avval «Klip qo'shish» ni bosing", Toast.LENGTH_LONG).show()
-        })
-        items.add("⚙ Internet yo'qolsa avtomatik qo'yish: " + (if (offlineAuto()) "yoqiq" else "o'chiq") to {
-            prefs().edit().putBoolean("offline_auto", !offlineAuto()).apply()
-        })
-        val list = android.widget.ListView(this)
-        list.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, items.map { it.first })
-        val dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        val b = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("🎞 Internetsiz videolar")
             .setMessage(msg)
-            .setView(list)
-            .setNegativeButton("Yopish", null)
-            .create()
-        list.setOnItemClickListener { _, _, i, _ -> dlg.dismiss(); items[i].second() }
-        dlg.show()
-    }
-
-    private val REQ_CLIPS = 4772
-
-    /** Fayl tanlash oynasidan kliplarni tanlab, AvtoVideo papkasiga nusxalash. */
-    private fun pickClips() {
-        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE, android.Manifest.permission.READ_EXTERNAL_STORAGE), 96)
-            Toast.makeText(this, "Ruxsat bering va yana «Klip qo'shish» ni bosing", Toast.LENGTH_LONG).show()
-            return
-        }
-        try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(
-                Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "audio/*"))
-                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_CLIPS
-            )
-            Toast.makeText(this, "Kliplarni tanlang (bir nechtasini birdan belgilash mumkin)", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Fayl tanlash oynasi ochilmadi", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun importClips(uris: List<android.net.Uri>) {
-        if (uris.isEmpty()) return
-        Toast.makeText(this, "⏳ ${uris.size} ta fayl AvtoVideo papkasiga ko'chirilmoqda…", Toast.LENGTH_LONG).show()
-        val app = applicationContext
-        Thread({
-            var done = 0
-            var fail = 0
-            val have = try { offline.scanNames(app) } catch (e: Exception) { emptySet<String>() }
-            for (u in uris) {
-                try {
-                    var name = "klip_${System.currentTimeMillis()}"
-                    app.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) c.getString(0)?.let { name = it }
-                    }
-                    if (name.lowercase() in have) { done++; continue }
-                    val mime = app.contentResolver.getType(u) ?: (if (name.endsWith(".mp3", true)) "audio/mpeg" else "video/mp4")
-                    val audio = mime.startsWith("audio")
-                    if (Build.VERSION.SDK_INT >= 29) {
-                        val base = if (audio) android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                        val cv = android.content.ContentValues().apply {
-                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
-                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
-                                (if (audio) android.os.Environment.DIRECTORY_MUSIC else android.os.Environment.DIRECTORY_MOVIES) + "/AvtoVideo")
-                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
-                        }
-                        val dst = app.contentResolver.insert(base, cv) ?: throw Exception("joy ochilmadi")
-                        app.contentResolver.openInputStream(u)?.use { i ->
-                            app.contentResolver.openOutputStream(dst)?.use { o -> i.copyTo(o, 256 * 1024) }
-                        }
-                        cv.clear(); cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
-                        app.contentResolver.update(dst, cv, null, null)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
-                            if (audio) android.os.Environment.DIRECTORY_MUSIC else android.os.Environment.DIRECTORY_MOVIES), "AvtoVideo")
-                        dir.mkdirs()
-                        val f = java.io.File(dir, name)
-                        app.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
-                        android.media.MediaScannerConnection.scanFile(app, arrayOf(f.absolutePath), null, null)
-                    }
-                    done++
-                } catch (e: Exception) {
-                    fail++
-                    Diag.log("AvtoVideo: fayl ko'chirilmadi ($e)")
-                }
+            .setNegativeButton(if (offlineAuto()) "Avtomatikni o'chirish" else "Avtomatikni yoqish") { _, _ ->
+                prefs().edit().putBoolean("offline_auto", !offlineAuto()).apply()
             }
-            runOnUiThread {
-                val total = try { offline.scan(this).size } catch (e: Exception) { 0 }
-                Toast.makeText(this, (if (fail == 0) "✅ " else "⚠️ ") + "Qo'shildi: $done" + (if (fail > 0) ", xato: $fail" else "") +
-                    ". AvtoVideo papkasida jami $total ta fayl", Toast.LENGTH_LONG).show()
-            }
-        }, "clip-import").start()
-    }
-
-    /** Fayl menejerida AvtoVideo papkasini ochish. */
-    private fun openClipFolder() {
-        val docUri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Movies/AvtoVideo")
-        val tries = listOf(
-            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
-            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, "resource/folder"),
-            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply { if (Build.VERSION.SDK_INT >= 26) putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, docUri) }
-        )
-        for (t in tries) {
-            try {
-                t.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                startActivity(t)
-                Toast.makeText(this, "📂 Ichki xotira › Movies › AvtoVideo", Toast.LENGTH_LONG).show()
-                return
-            } catch (_: Exception) {}
+        if (!ok) b.setPositiveButton("Ruxsat berish") { _, _ -> requestPermissions(SetupActivity.mediaPerms(), 95) }
+        else if (offOn()) b.setPositiveButton("To'xtatish (YouTube'ga)") { _, _ -> manualOffline = false; offline.stop() }
+        else b.setPositiveButton("▶ Hozir qo'yish") { _, _ ->
+            if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
+            if (offline.start()) { manualOffline = true; dashControls?.setActive(false) }
+            else Toast.makeText(this, "AvtoVideo papkasida fayl topilmadi", Toast.LENGTH_LONG).show()
         }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("📂 AvtoVideo papkasi")
-            .setMessage("Fayl menejerini oching va shu yo'lga o'ting:\n\nIchki xotira › Movies › AvtoVideo\n\nPapka hali yo'q bo'lsa — «Klip qo'shish» orqali birinchi faylni qo'shing, papka o'zi yaratiladi.")
-            .setPositiveButton("Klip qo'shish") { _, _ -> pickClips() }
-            .setNegativeButton("Yopish", null).show()
+        b.show()
     }
 
     // ---- Xaritani fayldan yuklash (internetsiz: kompyuterdan/telefondan olingan uz.pmtiles) ----
@@ -5012,7 +4396,6 @@ class DashActivity : Activity() {
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (isDestroyed) return
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)

@@ -118,22 +118,6 @@ class OfflinePlayer(ctx: Context) : FrameLayout(ctx) {
     }
 
     /** "AvtoVideo" papkasidagi video va qo'shiqlar (ichki xotira, Download, Movies, Music — qayerda bo'lmasin). */
-    /** Papkadagi fayl nomlari (kichik harfda) — takror qo'shmaslik uchun. */
-    fun scanNames(ctx: Context): Set<String> {
-        val out = HashSet<String>()
-        for (base in listOf(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)) {
-            val (sel, args) = if (Build.VERSION.SDK_INT >= 29)
-                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?" to arrayOf("%AvtoVideo%")
-            else "${MediaStore.MediaColumns.DATA} LIKE ?" to arrayOf("%/AvtoVideo/%")
-            try {
-                ctx.contentResolver.query(base, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), sel, args, null)?.use { c ->
-                    while (c.moveToNext()) c.getString(0)?.let { out.add(it.lowercase()) }
-                }
-            } catch (_: Exception) {}
-        }
-        return out
-    }
-
     fun scan(ctx: Context): List<Item> {
         val out = ArrayList<Item>()
         fun q(base: Uri, isVideo: Boolean) {

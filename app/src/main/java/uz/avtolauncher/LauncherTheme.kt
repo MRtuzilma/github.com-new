@@ -50,10 +50,9 @@ object LauncherTheme {
         else -> false
     }
 
-    fun palette(ctx: Context, forceDay: Boolean = false, forceNight: Boolean = false): Palette {
+    fun palette(ctx: Context): Palette {
         val accent = ACCENTS[accentIndex(ctx)]
-        val day = if (forceDay) true else if (forceNight) false else isDay(ctx)
-        return if (day) Palette(
+        return if (isDay(ctx)) Palette(
             surface = 0xFFE3E8EF.toInt(),
             shadowDark = 0xFFA6B0BF.toInt(),
             shadowLight = 0xFFFFFFFF.toInt(),
