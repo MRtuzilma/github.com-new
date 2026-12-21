@@ -4242,7 +4242,7 @@ class DashActivity : Activity() {
     private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
     private var manualOffline = false
 
-    private val goOffline = Runnable {
+    private val goOffline: Runnable = Runnable {
         if (offOn()) return@Runnable
         if (!offlineAuto()) { Diag.log("AvtoVideo: avtomatik o'tish o'chirilgan"); return@Runnable }
         if (webAway) { Diag.log("AvtoVideo: YouTube butun ekrandan qaytarilmoqda"); FullVideoActivity.Link.close(); handler.postDelayed(goOfflineRetry, 1500); return@Runnable }
@@ -4259,7 +4259,7 @@ class DashActivity : Activity() {
         }
     }
 
-    private val goOfflineRetry = Runnable { if (probeFails >= 2 && !offOn()) goOffline.run() }
+    private val goOfflineRetry: Runnable = Runnable { if (probeFails >= 2 && !offOn()) goOffline.run() }
 
     private fun goOnline() {
         handler.removeCallbacks(goOffline)
