@@ -31,9 +31,29 @@ namespace WiFiYuklash
         [STAThread]
         static void Main(string[] args)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm(args));
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => ShowError(e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => ShowError(e.ExceptionObject as Exception);
+            try
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new MainForm(args));
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        static void ShowError(Exception ex)
+        {
+            string text = ex == null ? "noma'lum xato" : ex.ToString();
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WiFiYuklash");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, "xato.txt"), DateTime.Now + "\r\n" + text + "\r\n\r\n");
+            }
+            catch { }
+            try { MessageBox.Show("Dasturda xato chiqdi. Shu oynani rasmga olib yuboring:\n\n" + text, "WiFi Yuklash — xato", MessageBoxButtons.OK, MessageBoxIcon.Error); } catch { }
         }
     }
 
@@ -93,7 +113,7 @@ namespace WiFiYuklash
             dropText = new Label
             {
                 Text = "⬆\nFayllarni shu yerga sudrab tashlang\nyoki bosib tanlang",
-                Font = new Font("Segoe UI", 14f, FontStyle.Bold), ForeColor = BLUE, BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 14f, FontStyle.Bold), ForeColor = BLUE, BackColor = Color.White,
                 TextAlign = ContentAlignment.MiddleCenter
             };
             dropText.Click += (s, e) => PickFiles();
@@ -115,16 +135,16 @@ namespace WiFiYuklash
             log = new ListBox { Location = new Point(24, 458), Size = new Size(570, 124), BorderStyle = BorderStyle.None, BackColor = Color.White, IntegralHeight = false };
             Controls.Add(log);
 
-            Resize += (s, e) => Relayout();
-            DragEnter += OnDragEnter; DragLeave += (s, e) => { dragOver = false; drop.Invalidate(); }; DragDrop += OnDrop;
+            DragEnter += OnDragEnter; DragLeave += (s, e) => SetDrag(false); DragDrop += OnDrop;
             foreach (Control c in new Control[] { drop, dropText, log })
             {
                 c.AllowDrop = true; c.DragEnter += OnDragEnter; c.DragDrop += OnDrop;
-                c.DragLeave += (s, e) => { dragOver = false; drop.Invalidate(); };
+                c.DragLeave += (s, e) => SetDrag(false);
             }
 
             Shown += (s, e) =>
             {
+                Resize += (s2, e2) => Relayout();
                 Relayout();
                 Discover();
                 if (startArgs != null && startArgs.Length > 0) AddPaths(startArgs);
@@ -143,6 +163,7 @@ namespace WiFiYuklash
 
         void Relayout()
         {
+            if (drop == null || log == null || btnIp == null) return;
             int w = ClientSize.Width - 48;
             status.Width = w;
             btnIp.Left = 24 + w - btnIp.Width;
@@ -157,6 +178,14 @@ namespace WiFiYuklash
             bar.Top = y + 46; bar.Width = w;
             progText.Top = bar.Bottom + 4; progText.Width = w;
             log.Top = progText.Bottom + 4; log.Width = w; log.Height = ClientSize.Height - log.Top - 16;
+            dropText.Bounds = new Rectangle(20, 20, Math.Max(10, drop.Width - 40), Math.Max(10, drop.Height - 40));
+            drop.Invalidate();
+        }
+
+        void SetDrag(bool on)
+        {
+            dragOver = on;
+            dropText.BackColor = on ? Color.FromArgb(0xE3, 0xF0, 0xFF) : Color.White;
             drop.Invalidate();
         }
 
@@ -172,9 +201,6 @@ namespace WiFiYuklash
                 using (var b = new SolidBrush(dragOver ? Color.FromArgb(0xE3, 0xF0, 0xFF) : Color.White)) g.FillPath(b, p);
                 using (var pen = new Pen(BLUE, 2.5f) { DashStyle = DashStyle.Dash }) g.DrawPath(pen, p);
             }
-            dropText.BackColor = dragOver ? Color.FromArgb(0xE3, 0xF0, 0xFF) : Color.White;
-            dropText.Bounds = new Rectangle(r.X + 12, r.Y + 12, r.Width - 24, r.Height - 24);
-            dropText.Dock = DockStyle.None;
         }
 
         static GraphicsPath Rounded(Rectangle r, int rad)
@@ -204,7 +230,11 @@ namespace WiFiYuklash
             btnFind.Enabled = false;
             status.ForeColor = GREY;
             status.Text = "Telefon qidirilmoqda… (telefonda WiFi Yuklash YOQIQ bo'lsin)";
-            new Thread(() =>
+            new Thread(() => { try { DiscoverWork(); } catch (Exception ex) { Log("Qidirishda xato: " + ex.Message); } }) { IsBackground = true }.Start();
+        }
+
+        void DiscoverWork()
+        {
             {
                 var found = new List<Phone>();
                 try
@@ -261,7 +291,7 @@ namespace WiFiYuklash
                     }
                     StartQueue();
                 }));
-            }) { IsBackground = true }.Start();
+            }
         }
 
         static IEnumerable<IPAddress> SubnetBroadcasts()
@@ -351,12 +381,12 @@ namespace WiFiYuklash
         // ---------------- Fayllarni qo'shish ----------------
         void OnDragEnter(object s, DragEventArgs e)
         {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effect = DragDropEffects.Copy; dragOver = true; drop.Invalidate(); }
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effect = DragDropEffects.Copy; SetDrag(true); }
         }
 
         void OnDrop(object s, DragEventArgs e)
         {
-            dragOver = false; drop.Invalidate();
+            SetDrag(false);
             var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (paths != null) AddPaths(paths);
         }
@@ -415,7 +445,7 @@ namespace WiFiYuklash
             var p = phones.SelectedItem as Phone;
             if (p == null) { progText.Text = "Telefon tanlanmagan — fayllar navbatda kutmoqda. «Qidirish»ni bosing."; return; }
             sending = true;
-            new Thread(() => Worker(p)) { IsBackground = true }.Start();
+            new Thread(() => { try { Worker(p); } catch (Exception ex) { sending = false; Log("Xato: " + ex.Message); } }) { IsBackground = true }.Start();
         }
 
         void Worker(Phone p)
