@@ -731,6 +731,7 @@ class DashActivity : Activity() {
         updateStatus()
         updateTripStats()
         handler.postDelayed({ if (!isFinishing) checkService() }, 1500)
+        try { OfflinePlayer.ensureFolder(this) } catch (e: Exception) { }
         handler.removeCallbacks(avtoVideoCheck)
         handler.postDelayed(avtoVideoCheck, 6000)
         if (waitingForSplit) {
@@ -4277,6 +4278,8 @@ class DashActivity : Activity() {
     } catch (e: Exception) { true }
 
     @Volatile private var probing = false
+    private var probeStart = 0L
+    private var probeGen = 0
     private var probeFails = 0
     private var probeOks = 0
     private var lastNetState = ""
@@ -4286,7 +4289,8 @@ class DashActivity : Activity() {
         for (u in arrayOf("https://clients3.google.com/generate_204", "https://www.youtube.com/generate_204")) {
             try {
                 val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 2500; c.readTimeout = 2500; c.useCaches = false; c.instanceFollowRedirects = false
+                c.connectTimeout = 1800; c.readTimeout = 1800; c.useCaches = false; c.instanceFollowRedirects = false
+                c.setRequestProperty("Connection", "close")
                 val code = c.responseCode; c.disconnect()
                 if (code == 204 || code in 200..299) return true
             } catch (e: Exception) { }
@@ -4317,12 +4321,23 @@ class DashActivity : Activity() {
             if (!offOn()) { handler.removeCallbacks(goOffline); handler.postDelayed(goOffline, 700) }
             return
         }
-        if (probing) return
+        // Tekshiruv osilib qolsa ham 4 soniyadan keyin "javob yo'q" deb hisoblanadi
+        if (probing && android.os.SystemClock.elapsedRealtime() - probeStart < 4000) return
         probing = true
+        probeStart = android.os.SystemClock.elapsedRealtime()
+        val gen = ++probeGen
+        handler.postDelayed({ if (gen == probeGen && probing) { probeGen++; probing = false; probeResult(false) } }, 4000)
         Thread {
             val ok = probeInternet()
-            probing = false
             runOnUiThread {
+                if (gen != probeGen) return@runOnUiThread
+                probing = false
+                probeResult(ok)
+            }
+        }.start()
+    }
+
+    private fun probeResult(ok: Boolean) {
                 if (ok) {
                     probeFails = 0; probeOks++
                     netState("internet bor")
@@ -4331,10 +4346,8 @@ class DashActivity : Activity() {
                     probeOks = 0; probeFails++
                     netState("Wi-Fi bor, internet javob bermadi ($probeFails)")
                     if (!offOn() && probeFails >= 2) { handler.removeCallbacks(goOffline); handler.post(goOffline) }
-                    else if (!offOn()) { handler.removeCallbacks(netLoop); handler.postDelayed(netLoop, 1200) }
+                    else if (!offOn()) { handler.removeCallbacks(netLoop); handler.postDelayed(netLoop, 1000) }
                 }
-            }
-        }.start()
     }
 
     private fun netState(st: String) {
