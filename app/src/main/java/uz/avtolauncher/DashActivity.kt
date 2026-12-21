@@ -523,9 +523,23 @@ class DashActivity : Activity() {
             videoClip.addView(it, VideoControls.lp())
         }
         offline = OfflinePlayer(this).also {
-            it.onState = { updatePlayIcon() }
+            it.onState = { updatePlayIcon(); updateAvtoBtn() }
+            it.onTwoFingerTap = { blackOut() }
             videoClip.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        // Internet bor bo'lsa ham AvtoVideo'ni qo'yish / YouTube'ga qaytish tugmasi
+        avtoBtn = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(0xAA000000.toInt()); setStroke(dp(1), 0x55FFFFFF) }
+            elevation = dp(6).toFloat()
+            setOnClickListener { if (offOn()) avtoToYoutube() else avtoManualStart() }
+        }
+        videoClip.addView(avtoBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(6) })
+        updateAvtoBtn()
         fullHolder = findViewById(R.id.fullHolder)
         infoSwipe = findViewById(R.id.infoSwipe)
         topRow = findViewById(R.id.topRow)
@@ -4276,6 +4290,43 @@ class DashActivity : Activity() {
     private var offPausedByBt = false
 
     private val goOfflineRetry: Runnable = Runnable { if (probeFails >= 2 && !offOn()) goOffline.run() }
+
+    private lateinit var avtoBtn: TextView
+
+    private fun updateAvtoBtn() {
+        if (!::avtoBtn.isInitialized) return
+        avtoBtn.text = if (offOn()) "▶ YouTube" else "🎞 AvtoVideo"
+        avtoBtn.bringToFront()
+        blackView?.bringToFront()
+    }
+
+    /** Tugma: internet bor bo'lsa ham AvtoVideo'dan qo'yish (Bluetooth shart emas). */
+    private fun avtoManualStart() {
+        if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
+        if (offline.start()) {
+            manualOffline = true
+            dashControls?.setActive(false)
+            Diag.log("AvtoVideo qo'lda yoqildi (tugma)")
+        } else {
+            if (::web.isInitialized) web.evaluateJavascript(YT_PLAY_JS, null)
+            Toast.makeText(this, "AvtoVideo papkasida video topilmadi", Toast.LENGTH_LONG).show()
+        }
+        updateAvtoBtn()
+    }
+
+    /** Tugma: AvtoVideo'dan YouTube'ga qaytish. */
+    private fun avtoToYoutube() {
+        if (probeFails >= 2) {
+            Toast.makeText(this, "📴 Internet yo'q — YouTube ishlamaydi", Toast.LENGTH_SHORT).show()
+            return
+        }
+        manualOffline = false
+        offPausedByBt = false
+        offline.stop()
+        Diag.log("AvtoVideo'dan YouTube'ga qaytildi (tugma)")
+        if (::web.isInitialized) handler.postDelayed({ web.evaluateJavascript(YT_PLAY_JS, null) }, 800)
+        updateAvtoBtn()
+    }
 
     private fun goOnline() {
         handler.removeCallbacks(goOffline)

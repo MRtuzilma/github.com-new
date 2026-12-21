@@ -79,6 +79,12 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     var onState: (() -> Unit)? = null
     /** To'liq ekran oynasida: kichraytirish so'raldi. */
     var onExitFull: (() -> Unit)? = null
+    /** Ikki barmoq bilan bir marta tegish — ekvalayzer. */
+    var onTwoFingerTap: (() -> Unit)? = null
+    private var twoDownAt = 0L
+    private var twoMoved = false
+    private var twoX = 0f
+    private var twoY = 0f
 
     private val d = resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
@@ -257,6 +263,22 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
             }
         })
         val tl = View.OnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2) {
+                    twoDownAt = android.os.SystemClock.uptimeMillis(); twoMoved = false
+                    twoX = e.getX(1); twoY = e.getY(1)
+                }
+                MotionEvent.ACTION_MOVE -> if (twoDownAt > 0 && e.pointerCount >= 2 &&
+                    Math.hypot((e.getX(1) - twoX).toDouble(), (e.getY(1) - twoY).toDouble()) > dp(30)) twoMoved = true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val t = twoDownAt; twoDownAt = 0
+                    if (t > 0 && !twoMoved && e.actionMasked == MotionEvent.ACTION_UP &&
+                        android.os.SystemClock.uptimeMillis() - t < 600 && onTwoFingerTap != null) {
+                        onTwoFingerTap?.invoke()
+                        return@OnTouchListener true
+                    }
+                }
+            }
             if (full) sg.onTouchEvent(e)
             if (e.pointerCount < 2) gd.onTouchEvent(e)
             true

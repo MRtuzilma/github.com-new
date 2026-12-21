@@ -27,6 +27,7 @@ class FullOfflineActivity : Activity() {
         var current: FullOfflineActivity? = null
     }
 
+    private var eqView: View? = null
     lateinit var player: OfflinePlayer
         private set
     private val handler = Handler(Looper.getMainLooper())
@@ -47,7 +48,24 @@ class FullOfflineActivity : Activity() {
         Link.current = this
         player = OfflinePlayer(this, full = true)
         player.onExitFull = { closeFull() }
-        setContentView(player)
+        val root = android.widget.FrameLayout(this)
+        root.addView(player, android.widget.FrameLayout.LayoutParams(-1, -1))
+        // Ikki barmoq: video o'rniga ekvalayzer (ovoz davom etadi)
+        player.onTwoFingerTap = {
+            if (eqView == null) {
+                val eq = EqualizerView(this).apply {
+                    playing = { player.playing }
+                    accent = 0xFF00E5FF.toInt()
+                    onExit = { (parent as? android.view.ViewGroup)?.removeView(this); eqView = null }
+                    onToggle = { player.toggle() }
+                    onNext = { player.next() }
+                    onPrev = { player.prev() }
+                }
+                root.addView(eq, android.widget.FrameLayout.LayoutParams(-1, -1))
+                eqView = eq
+            }
+        }
+        setContentView(root)
         player.startWith(Link.list, Link.idx, Link.pos, Link.playing)
         hideBars()
         @Suppress("DEPRECATION")
