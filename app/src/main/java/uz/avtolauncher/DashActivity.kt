@@ -713,6 +713,7 @@ class DashActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        if (netCb != null) handler.postDelayed({ onNetChanged() }, 700)
         checkLicense()
         refreshSlotIcons()
         if (MainActivity.homePending) {
@@ -4237,9 +4238,29 @@ class DashActivity : Activity() {
         caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     } catch (e: Exception) { true }
 
+    @Volatile private var probing = false
+
+    /** Internetni tez tekshirish: tarmoq umuman yo'q — ~1 s da, Wi-Fi/modem bor-u internet yo'q — 2-3 s da AvtoVideo. */
     private fun onNetChanged() {
-        if (netValid()) goOnline()
-        else if (!offOn()) { handler.removeCallbacks(goOffline); handler.postDelayed(goOffline, 8000) }
+        if (netValid()) { goOnline(); return }
+        if (offOn()) return
+        val hasNet = try { getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null } catch (e: Exception) { false }
+        handler.removeCallbacks(goOffline)
+        if (!hasNet) { handler.postDelayed(goOffline, 1000); return }
+        if (probing) return
+        probing = true
+        Thread {
+            val ok = try {
+                val c = java.net.URL("https://clients3.google.com/generate_204").openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 2500; c.readTimeout = 2500; c.useCaches = false
+                val code = c.responseCode; c.disconnect(); code in 200..399
+            } catch (e: Exception) { false }
+            probing = false
+            runOnUiThread {
+                if (ok) goOnline()
+                else if (!netValid() && !offOn()) { handler.removeCallbacks(goOffline); handler.post(goOffline) }
+            }
+        }.start()
     }
 
     private fun watchNetwork() {
@@ -4252,7 +4273,7 @@ class DashActivity : Activity() {
             }
             cm.registerDefaultNetworkCallback(cb)
             netCb = cb
-            handler.postDelayed({ onNetChanged() }, 10_000)
+            handler.postDelayed({ onNetChanged() }, 1500)
         } catch (e: Exception) { }
     }
 
