@@ -9,7 +9,7 @@ adb shell settings put system user_rotation 0
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION RECORD_AUDIO POST_NOTIFICATIONS READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do
   adb shell pm grant $PKG android.permission.$p 2>/dev/null || true
 done
-printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '<boolean name="setup_done" value="true" />' '</map>' > /tmp/dash.xml
+printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '<boolean name="setup_done" value="true" />' '<boolean name="test_ignore_bt" value="true" />' '</map>' > /tmp/dash.xml
 adb push /tmp/dash.xml /data/local/tmp/dash.xml
 adb emu geo fix 69.2401 41.2995 || true
 adb shell am start -n $PKG/.MainActivity; sleep 8
@@ -63,6 +63,22 @@ waitdiag() { # $1 = qidiriladigan yozuv, $2 = nom
   echo "$2: 30 s ichida BO'LMADI"
 }
 adb exec-out screencap -p > $OUT/o0_online.png
+# 0) Bluetooth ulanmagan: AvtoVideo boshlanmasligi kerak
+adb shell am force-stop $PKG
+printf '%s\n' "sed -i 's/test_ignore_bt\" value=\"true/test_ignore_bt\" value=\"false/' shared_prefs/dash.xml" > /tmp/flip.sh; adb push /tmp/flip.sh /data/local/tmp/flip.sh >/dev/null
+timeout 20 adb shell run-as $PKG sh /data/local/tmp/flip.sh
+printf '%s\n' "sed -i 's/test_ignore_bt\" value=\"false/test_ignore_bt\" value=\"true/' shared_prefs/dash.xml" > /tmp/flop.sh; adb push /tmp/flop.sh /data/local/tmp/flop.sh >/dev/null
+adb shell run-as $PKG cat shared_prefs/dash.xml | grep test_ignore
+adb shell am start -n $PKG/.MainActivity; sleep 12
+adb shell svc wifi disable; adb shell svc data disable
+waitdiag "Bluetooth ulanmagan" "BT YO'Q, INTERNET YO'Q -> kutish yozuvi"
+sleep 6; diag | grep -c "AvtoVideo papkasidan qo'yilmoqda" | sed 's/^/BT YOQ PAYTDA QOYILGANLAR SONI (oxirgi): /'
+adb exec-out screencap -p > $OUT/o0b_bt_yoq.png
+adb shell svc wifi enable; adb shell svc data enable; sleep 10
+adb shell am force-stop $PKG
+timeout 20 adb shell run-as $PKG sh /data/local/tmp/flop.sh
+adb shell run-as $PKG cat shared_prefs/dash.xml | grep test_ignore
+adb shell am start -n $PKG/.MainActivity; sleep 12
 # 1) Wi-Fi ulangan, lekin internet yo'q (modem internetsiz)
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
 for t in iptables ip6tables; do adb shell $t -I OUTPUT -p tcp --dport 443 -j REJECT; adb shell $t -I OUTPUT -p tcp --dport 80 -j REJECT; done

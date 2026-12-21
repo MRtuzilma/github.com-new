@@ -2087,6 +2087,11 @@ class DashActivity : Activity() {
         if (isFinishing) return
         updateVoice()
         val connected = btState() == 2
+        if (!carWasConnected && connected) {
+            // Bluetooth ulandi: internet yo'q bo'lsa — AvtoVideo boshlanadi, pauzada bo'lsa — davom etadi
+            if (offOn() && offPausedByBt) { offPausedByBt = false; offline.resume(); Diag.log("Bluetooth ulandi — AvtoVideo davom etmoqda") }
+            else if (!offOn() && (offWaitBt || probeFails >= 2)) { Diag.log("Bluetooth ulandi — internet yo'q, AvtoVideo boshlanadi"); goOffline.run() }
+        }
         if (carWasConnected && !connected) {
             Diag.log("Mashina Bluetooth'i uzildi — YouTube to'xtatiladi")
             stopYoutubeSound("Bluetooth uzildi")
@@ -2096,6 +2101,7 @@ class DashActivity : Activity() {
 
     /** YouTube'ni to'xtatish (fon rejimi ham) — Bluetooth uzilganda karnaydan chalinmasligi uchun. */
     private fun stopYoutubeSound(why: String) {
+        if (offOn() && offline.playing) { offline.pause(); offPausedByBt = true; Diag.log("AvtoVideo pauza: $why") }
         Diag.log("YouTube to'xtatildi: $why (o'ynayotgan edi: $ytPlaying)")
         hardPause()
         // YouTube o'zi qayta yoqib yubormasligi uchun yana ikki marta (faqat Bluetooth hali ulanmagan bo'lsa)
@@ -4246,6 +4252,12 @@ class DashActivity : Activity() {
     private val goOffline: Runnable = Runnable {
         if (offOn()) return@Runnable
         if (!offlineAuto()) { Diag.log("AvtoVideo: avtomatik o'tish o'chirilgan"); return@Runnable }
+        // Faqat mashina Bluetooth'iga ulangandan keyin — aks holda planshet karnayidan chalinib ketmasin
+        if (carAudioSurelyOff() && !prefs().getBoolean("test_ignore_bt", false)) {
+            if (!offWaitBt) { offWaitBt = true; Diag.log("AvtoVideo: internet yo'q, lekin Bluetooth ulanmagan — ulanishini kutamiz") }
+            return@Runnable
+        }
+        offWaitBt = false
         if (webAway) { Diag.log("AvtoVideo: YouTube butun ekrandan qaytarilmoqda"); FullVideoActivity.Link.close(); handler.postDelayed(goOfflineRetry, 1500); return@Runnable }
         if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
         if (!offline.start()) {
@@ -4260,11 +4272,16 @@ class DashActivity : Activity() {
         }
     }
 
+    private var offWaitBt = false
+    private var offPausedByBt = false
+
     private val goOfflineRetry: Runnable = Runnable { if (probeFails >= 2 && !offOn()) goOffline.run() }
 
     private fun goOnline() {
         handler.removeCallbacks(goOffline)
+        offWaitBt = false
         if (!offOn() || manualOffline) return
+        offPausedByBt = false
         offline.stop()
         Diag.log("Internet qaytdi — YouTube")
         Toast.makeText(this, "🌐 Internet qaytdi — YouTube", Toast.LENGTH_SHORT).show()
