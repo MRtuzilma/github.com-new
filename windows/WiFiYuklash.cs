@@ -459,7 +459,37 @@ namespace WiFiYuklash
                 Item it;
                 lock (qlock) { if (queue.Count == 0) break; it = queue[0]; queue.RemoveAt(0); }
                 int left; lock (qlock) left = queue.Count;
-                try
+                Exception lastErr = null;
+                for (int attempt = 1; attempt <= 3; attempt++)
+                {
+                    try
+                    {
+                        if (attempt > 1) { Log("🔁 Qayta urinish (" + attempt + "/3): " + it.Rel); Thread.Sleep(2000); }
+                        SendOne(p, it, sw, doneAll, total, left);
+                        lastErr = null;
+                        break;
+                    }
+                    catch (Exception ex) { lastErr = ex; }
+                }
+                if (lastErr == null) { ok++; Log("✅ " + it.Rel + "  (" + Human(it.Size) + ")"); }
+                else { bad++; Log("❌ " + it.Rel + " — " + Short(lastErr)); }
+                doneAll += it.Size;
+                lock (qlock) total = doneAll + queue.Sum(q => q.Size);
+            }
+            sending = false;
+            UI(() =>
+            {
+                bar.Value = 1000;
+                progText.Text = bad == 0 ? "Tayyor: " + ok + " ta fayl telefonga yuborildi ✔" : "Yuborildi: " + ok + " ta, xato: " + bad + " ta";
+                progText.ForeColor = bad == 0 ? GREEN : RED;
+                StartQueue();
+            });
+        }
+
+        void SendOne(Phone p, Item it, System.Diagnostics.Stopwatch sw, long doneAll, long total, int left)
+        {
+            UI(() => progText.ForeColor = GREY);
+            {
                 {
                     Send(p, it, (done) =>
                     {
@@ -472,20 +502,8 @@ namespace WiFiYuklash
                                 + (left > 0 ? "   •   yana " + left + " ta" : "");
                         });
                     });
-                    ok++; Log("✅ " + it.Rel + "  (" + Human(it.Size) + ")");
                 }
-                catch (Exception ex) { bad++; Log("❌ " + it.Rel + " — " + Short(ex)); }
-                doneAll += it.Size;
-                lock (qlock) total = doneAll + queue.Sum(q => q.Size);
             }
-            sending = false;
-            UI(() =>
-            {
-                bar.Value = 1000;
-                progText.Text = bad == 0 ? "Tayyor: " + ok + " ta fayl telefonga yuborildi ✔" : "Yuborildi: " + ok + " ta, xato: " + bad + " ta";
-                progText.ForeColor = bad == 0 ? GREEN : RED;
-                StartQueue();
-            });
         }
 
         void Send(Phone p, Item it, Action<long> progress)
@@ -500,7 +518,8 @@ namespace WiFiYuklash
             rq.KeepAlive = false;
             rq.ContentLength = it.Size;
             rq.ContentType = "application/octet-stream";
-            rq.Timeout = 15000;
+            // Katta fayllar uchun umumiy vaqt chegarasi yo'q; faqat aloqa 2 daqiqa to'xtab qolsa uziladi
+            rq.Timeout = System.Threading.Timeout.Infinite;
             rq.ReadWriteTimeout = 120000;
             using (var fs = new FileStream(it.Full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20))
             using (var os = rq.GetRequestStream())
