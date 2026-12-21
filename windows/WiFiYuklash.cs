@@ -103,7 +103,7 @@ namespace WiFiYuklash
             Controls.Add(phones);
 
             btnFind = MkBtn("🔄 Qidirish", new Point(334, 82), 120);
-            btnFind.Click += (s, e) => Discover();
+            btnFind.Click += (s, e) => Discover(true);
             btnIp = MkBtn("IP kiritish", new Point(462, 82), 130);
             btnIp.Click += (s, e) => ManualIp();
 
@@ -146,7 +146,10 @@ namespace WiFiYuklash
             {
                 Resize += (s2, e2) => Relayout();
                 Relayout();
-                Discover();
+                Discover(false);
+                var timer = new System.Windows.Forms.Timer { Interval = 4000 };
+                timer.Tick += (s3, e3) => AutoTick();
+                timer.Start();
                 if (startArgs != null && startArgs.Length > 0) AddPaths(startArgs);
             };
         }
@@ -225,73 +228,121 @@ namespace WiFiYuklash
         }
 
         // ---------------- Telefonni topish ----------------
-        void Discover()
+        volatile bool discovering, connected, checking;
+
+        // Telefonni qidirish. manual=true — «Qidirish» tugmasi bosilganda
+        void Discover(bool manual = true)
         {
+            if (discovering) return;
+            discovering = true;
             btnFind.Enabled = false;
-            status.ForeColor = GREY;
-            status.Text = "Telefon qidirilmoqda… (telefonda WiFi Yuklash YOQIQ bo'lsin)";
-            new Thread(() => { try { DiscoverWork(); } catch (Exception ex) { Log("Qidirishda xato: " + ex.Message); } }) { IsBackground = true }.Start();
+            if (manual || !connected)
+            {
+                status.ForeColor = GREY;
+                string lastName = LastName();
+                status.Text = lastName != null ? "Oxirgi telefonga ulanilmoqda: " + lastName + " …" : "Telefon qidirilmoqda… (telefonda WiFi Yuklash YOQIQ bo'lsin)";
+            }
+            new Thread(() =>
+            {
+                List<Phone> found = null;
+                try { found = DiscoverWork(); } catch { found = new List<Phone>(); }
+                UI(() => ApplyFound(found));
+            }) { IsBackground = true }.Start();
         }
 
-        void DiscoverWork()
+        List<Phone> DiscoverWork()
         {
+            var found = new List<Phone>();
+            string lastIp = LastIp(), lastName = LastName();
+            // 1) Avval oxirgi telefonning manzilini to'g'ridan-to'g'ri tekshiramiz — eng tez yo'l
+            var quick = Probe(lastIp);
+            if (quick != null) { found.Add(quick); return found; }
+            // 2) Manzil o'zgargan bo'lsa — butun tarmoqqa "kim bor?" deb so'raymiz
+            try
             {
-                var found = new List<Phone>();
-                try
+                using (var u = new UdpClient(0))
                 {
-                    using (var u = new UdpClient(0))
+                    u.EnableBroadcast = true;
+                    u.Client.ReceiveTimeout = 300;
+                    byte[] msg = Encoding.UTF8.GetBytes("WIFIYUKLASH?");
+                    var targets = new List<IPAddress> { IPAddress.Broadcast };
+                    targets.AddRange(SubnetBroadcasts());
+                    var until = DateTime.Now.AddSeconds(2.5);
+                    int round = 0;
+                    while (DateTime.Now < until)
                     {
-                        u.EnableBroadcast = true;
-                        u.Client.ReceiveTimeout = 300;
-                        byte[] msg = Encoding.UTF8.GetBytes("WIFIYUKLASH?");
-                        var targets = new List<IPAddress> { IPAddress.Broadcast };
-                        targets.AddRange(SubnetBroadcasts());
-                        string last = LoadLast();
-                        IPAddress lastIp;
-                        if (last != null && IPAddress.TryParse(last, out lastIp)) targets.Add(lastIp);
-                        var until = DateTime.Now.AddSeconds(2.5);
-                        int round = 0;
-                        while (DateTime.Now < until)
+                        if (round++ % 4 == 0)
+                            foreach (var t in targets) { try { u.Send(msg, msg.Length, new IPEndPoint(t, UDP_PORT)); } catch { } }
+                        try
                         {
-                            if (round++ % 4 == 0)
-                                foreach (var t in targets) { try { u.Send(msg, msg.Length, new IPEndPoint(t, UDP_PORT)); } catch { } }
-                            try
+                            var ep = new IPEndPoint(IPAddress.Any, 0);
+                            var data = u.Receive(ref ep);
+                            var s = Encoding.UTF8.GetString(data).Split('|');
+                            int port;
+                            if (s.Length >= 3 && s[0] == "WIFIYUKLASH!" && int.TryParse(s[2], out port) && !found.Any(f => f.Ip == ep.Address.ToString()))
                             {
-                                var ep = new IPEndPoint(IPAddress.Any, 0);
-                                var data = u.Receive(ref ep);
-                                var s = Encoding.UTF8.GetString(data).Split('|');
-                                if (s.Length >= 3 && s[0] == "WIFIYUKLASH!" && !found.Any(f => f.Ip == ep.Address.ToString()))
-                                    found.Add(new Phone { Ip = ep.Address.ToString(), Name = s[1], Port = int.Parse(s[2]), Folder = s.Length > 3 ? s[3] : "" });
+                                found.Add(new Phone { Ip = ep.Address.ToString(), Name = s[1], Port = port, Folder = s.Length > 3 ? s[3] : "" });
+                                if (lastName != null && s[1] == lastName) break;   // oxirgi telefon topildi — kutmaymiz
                             }
-                            catch (SocketException) { }
                         }
+                        catch (SocketException) { }
                     }
                 }
-                catch { }
-                // UDP javob bermasa, oxirgi manzilni to'g'ridan-to'g'ri tekshiramiz
-                if (found.Count == 0) { var p = Probe(LoadLast()); if (p != null) found.Add(p); }
-                BeginInvoke((Action)(() =>
-                {
-                    btnFind.Enabled = true;
-                    string keep = phones.SelectedItem is Phone ? ((Phone)phones.SelectedItem).Ip : null;
-                    var manual = phones.Items.Cast<Phone>().Where(x => !found.Any(f => f.Ip == x.Ip)).ToList();
-                    phones.Items.Clear();
-                    foreach (var f in found) phones.Items.Add(f);
-                    if (found.Count == 0)
-                    {
-                        status.ForeColor = RED;
-                        status.Text = "Telefon topilmadi. Telefonda WiFi Yuklash YOQIQmi? Ikkalasi bitta Wi‑Fi'dami?";
-                        foreach (var m in manual) phones.Items.Add(m);
-                    }
-                    if (phones.Items.Count > 0)
-                    {
-                        int idx = 0;
-                        for (int i = 0; i < phones.Items.Count; i++) if (((Phone)phones.Items[i]).Ip == keep) idx = i;
-                        phones.SelectedIndex = idx;
-                    }
-                    StartQueue();
-                }));
             }
+            catch { }
+            return found;
+        }
+
+        void ApplyFound(List<Phone> found)
+        {
+            discovering = false;
+            btnFind.Enabled = true;
+            if (found.Count == 0)
+            {
+                if (!connected)
+                {
+                    phones.Items.Clear();
+                    status.ForeColor = RED;
+                    status.Text = "Telefon topilmadi — qidirilmoqda… (telefonda ilova YOQIQmi?)";
+                }
+                return;
+            }
+            string lastName = LastName();
+            phones.Items.Clear();
+            int idx = 0;
+            for (int i = 0; i < found.Count; i++)
+            {
+                phones.Items.Add(found[i]);
+                if (lastName != null && found[i].Name == lastName) idx = i;
+            }
+            phones.SelectedIndex = idx;   // -> ShowPhone()
+        }
+
+        // Har 4 soniyada: ulanmagan bo'lsa qidiradi, ulangan bo'lsa telefon hali bormi tekshiradi
+        void AutoTick()
+        {
+            if (discovering || sending || checking) return;
+            if (!connected) { Discover(false); return; }
+            var p = phones.SelectedItem as Phone;
+            if (p == null) { connected = false; return; }
+            checking = true;
+            new Thread(() =>
+            {
+                var alive = Probe(p.Ip);
+                UI(() =>
+                {
+                    checking = false;
+                    if (alive != null)
+                    {
+                        if (alive.Folder != p.Folder) { p.Folder = alive.Folder; ShowPhone(); }
+                        return;
+                    }
+                    connected = false;
+                    status.ForeColor = RED;
+                    status.Text = "Telefon bilan aloqa uzildi — qayta ulanilmoqda…";
+                    Discover(false);
+                });
+            }) { IsBackground = true }.Start();
         }
 
         static IEnumerable<IPAddress> SubnetBroadcasts()
@@ -321,7 +372,7 @@ namespace WiFiYuklash
             try
             {
                 var rq = (HttpWebRequest)WebRequest.Create("http://" + ip + ":8765/info");
-                rq.Timeout = 2500; rq.Proxy = null;
+                rq.Timeout = 2000; rq.ReadWriteTimeout = 2000; rq.Proxy = null;
                 using (var rs = rq.GetResponse())
                 using (var sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8))
                 {
@@ -347,7 +398,7 @@ namespace WiFiYuklash
             using (var f = new Form { Text = "Telefon IP manzili", ClientSize = new Size(340, 130), FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, BackColor = BG, Font = Font })
             {
                 var l = new Label { Text = "Telefondagi ilovada ko'rsatilgan manzil (masalan 192.168.1.5):", Location = new Point(12, 10), Size = new Size(316, 40) };
-                var t = new TextBox { Location = new Point(12, 52), Width = 316, Text = LoadLast() ?? "" };
+                var t = new TextBox { Location = new Point(12, 52), Width = 316, Text = LastIp() ?? "" };
                 var ok = new Button { Text = "Ulanish", Location = new Point(228, 88), Size = new Size(100, 30), DialogResult = DialogResult.OK };
                 f.Controls.AddRange(new Control[] { l, t, ok }); f.AcceptButton = ok;
                 if (f.ShowDialog(this) != DialogResult.OK) return;
@@ -370,13 +421,24 @@ namespace WiFiYuklash
         {
             var p = phones.SelectedItem as Phone;
             if (p == null) return;
+            connected = true;
             status.ForeColor = GREEN;
             status.Text = "✔ Ulandi: " + p.Name + "   →   papka: " + p.Folder;
-            SaveLast(p.Ip);
+            SaveLast(p);
+            StartQueue();
         }
 
-        string LoadLast() { try { return File.Exists(cfgPath) ? File.ReadAllText(cfgPath).Trim() : null; } catch { return null; } }
-        void SaveLast(string ip) { try { Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)); File.WriteAllText(cfgPath, ip); } catch { } }
+        // Oxirgi telefon: "ip|nomi"
+        string[] LoadLast()
+        {
+            try { return File.Exists(cfgPath) ? File.ReadAllText(cfgPath).Trim().Split('|') : null; } catch { return null; }
+        }
+        string LastIp() { var a = LoadLast(); return a != null && a.Length > 0 && a[0].Length > 0 ? a[0] : null; }
+        string LastName() { var a = LoadLast(); return a != null && a.Length > 1 && a[1].Length > 0 ? a[1] : null; }
+        void SaveLast(Phone p)
+        {
+            try { Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)); File.WriteAllText(cfgPath, p.Ip + "|" + p.Name); } catch { }
+        }
 
         // ---------------- Fayllarni qo'shish ----------------
         void OnDragEnter(object s, DragEventArgs e)
@@ -443,7 +505,7 @@ namespace WiFiYuklash
             if (sending) return;
             lock (qlock) if (queue.Count == 0) return;
             var p = phones.SelectedItem as Phone;
-            if (p == null) { progText.Text = "Telefon tanlanmagan — fayllar navbatda kutmoqda. «Qidirish»ni bosing."; return; }
+            if (p == null || !connected) { progText.ForeColor = GREY; progText.Text = "Telefon ulanmagan — fayllar navbatda kutmoqda, ulanishi bilan yuboriladi."; return; }
             sending = true;
             new Thread(() => { try { Worker(p); } catch (Exception ex) { sending = false; Log("Xato: " + ex.Message); } }) { IsBackground = true }.Start();
         }
@@ -470,6 +532,23 @@ namespace WiFiYuklash
                         break;
                     }
                     catch (Exception ex) { lastErr = ex; }
+                }
+                if (lastErr != null && Probe(p.Ip) == null)
+                {
+                    // Telefon yo'qoldi: fayl navbatga qaytadi, qayta ulanganda o'zi davom etadi
+                    lock (qlock) queue.Insert(0, it);
+                    Log("⏸ Telefon uzildi — qolgan fayllar navbatda, ulanishi bilan davom etadi");
+                    sending = false;
+                    UI(() =>
+                    {
+                        connected = false;
+                        progText.ForeColor = RED;
+                        progText.Text = "Telefon uzildi. Fayllar navbatda kutmoqda…";
+                        status.ForeColor = RED;
+                        status.Text = "Telefon bilan aloqa uzildi — qayta ulanilmoqda…";
+                        Discover(false);
+                    });
+                    return;
                 }
                 if (lastErr == null) { ok++; Log("✅ " + it.Rel + "  (" + Human(it.Size) + ")"); }
                 else { bad++; Log("❌ " + it.Rel + " — " + Short(lastErr)); }
