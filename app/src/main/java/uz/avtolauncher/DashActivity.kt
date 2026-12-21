@@ -730,6 +730,8 @@ class DashActivity : Activity() {
         updateStatus()
         updateTripStats()
         handler.postDelayed({ if (!isFinishing) checkService() }, 1500)
+        handler.removeCallbacks(avtoVideoCheck)
+        handler.postDelayed(avtoVideoCheck, 6000)
         if (waitingForSplit) {
             // Ekran bo'linishi bir lahza kechikishi mumkin — darhol emas, 2 soniyadan keyin tekshiramiz
             handler.postDelayed({
@@ -1957,7 +1959,7 @@ class DashActivity : Activity() {
     private fun chipIcon(tv: TextView, res: Int, color: Int) {
         val d = getDrawable(res)?.mutate() ?: return
         d.setTint(color)
-        val s = dp(16)
+        val s = if (chipIconPx > 0) chipIconPx else dp(16)
         d.setBounds(0, 0, s, s)
         tv.setCompoundDrawablesRelative(d, null, null, null)
     }
@@ -3405,38 +3407,116 @@ class DashActivity : Activity() {
         clockCard.post { layoutSideButtons() }
     }
 
-    /** O'lchamlar kartaga moslanadi: soat qancha joy bo'lsa shuncha katta, hech narsa ustma-ust tushmaydi. */
+    /** Holat tugmalaridagi belgi o'lchami (karta kichrayganda u ham kichrayadi). */
+    private var chipIconPx = 0
+
+    /** Matnning haqiqiy balandligi (shrift o'lchami bo'yicha, ichki bo'sh joysiz). */
+    private fun lineH(tv: TextView, px: Float): Float {
+        val p = android.graphics.Paint(tv.paint).apply { textSize = px }
+        val fm = p.fontMetrics
+        return fm.descent - fm.ascent
+    }
+
+    private fun textW(tv: TextView, px: Float, text: String): Float {
+        val p = android.graphics.Paint(tv.paint).apply { textSize = px }
+        return p.measureText(text)
+    }
+
+    /**
+     * O'lchamlar kartaga moslanadi: hamma narsa karta ichida, hech narsa ustma-ust tushmaydi.
+     * Soat, sana va ob-havo shriftlarning HAQIQIY o'lchami bo'yicha hisoblanadi.
+     */
     private fun layoutSideButtons() {
         if (clockCard.width == 0) return
         val st = infoStyle()
         val W = clockCard.width - clockCard.paddingLeft - clockCard.paddingRight
         val H = clockCard.height - clockCard.paddingTop - clockCard.paddingBottom
         if (W <= 0 || H <= 0) return
-        val chipRow = findViewById<View>(R.id.chipRow)
-        val btnRow = findViewById<View>(R.id.btnRow)
-        val chipH = (H * 0.14f).toInt().coerceIn(dp(28), dp(40))
-        val btnH = (H * (if (st == 0) 0.27f else 0.23f)).toInt().coerceIn(dp(42), dp(80))
-        fun setH(v: View, h: Int) { val lp = v.layoutParams; if (lp.height != h) { lp.height = h; v.layoutParams = lp } }
-        setH(chipRow, chipH); setH(btnRow, btnH)
-        // Belgilar o'lchami
+        val sd = resources.displayMetrics.scaledDensity
+        val chipRow = findViewById<LinearLayout>(R.id.chipRow)
+        val btnRow = findViewById<LinearLayout>(R.id.btnRow)
+        val gapChip = dp(4); val gapBtn = dp(6)
+        // Qator balandliklari: avval odatdagi, joy yetmasa — kichraytiriladi
+        var chipH = (H * 0.12f).toInt().coerceIn(dp(22), dp(34))
+        var btnH = (H * (if (st == 0) 0.26f else 0.22f)).toInt().coerceIn(dp(38), dp(76))
+        val minTop = dp(44)
+        if (H - chipH - btnH - gapChip - gapBtn < minTop) {
+            val spare = (H - gapChip - gapBtn - minTop).coerceAtLeast(dp(40))
+            chipH = (spare * 0.36f).toInt().coerceIn(dp(18), chipH)
+            btnH = (spare - chipH).coerceIn(dp(28), btnH)
+        }
+        fun setH(v: View, h: Int, top: Int) {
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            if (lp.height != h || lp.topMargin != top) { lp.height = h; lp.topMargin = top; v.layoutParams = lp }
+        }
+        setH(chipRow, chipH, gapChip); setH(btnRow, btnH, gapBtn)
+        for (i in 1 until btnRow.childCount) {
+            val lp = btnRow.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+            if (lp.marginStart != gapBtn) { lp.marginStart = gapBtn; btnRow.getChildAt(i).layoutParams = lp }
+        }
+        // Belgilar o'lchami; nomi faqat sig'sa ko'rinadi
+        val showLbl = st == 0 && btnH >= dp(50)
+        for (i in cellLblIds.indices) findViewById<TextView>(cellLblIds[i])?.let { l ->
+            val vis = if (showLbl) View.VISIBLE else View.GONE
+            if (l.visibility != vis) l.visibility = vis
+        }
         for (b in cellButtons()) {
-            val pad = ((btnH - (if (st == 0) dp(16) else 0)) * 0.2f).toInt().coerceAtLeast(dp(4))
+            val pad = ((btnH - (if (showLbl) dp(16) else 0)) * 0.2f).toInt().coerceAtLeast(dp(3))
             if (b.paddingTop != pad) b.setPadding(pad, pad, pad, pad)
         }
-        val chipTs = (chipH * 0.36f / resources.displayMetrics.scaledDensity).coerceIn(10f, 14f)
-        for (c in arrayOf(wifiChip, btChip, batteryChip, statusText)) if (abs(c.textSize / resources.displayMetrics.scaledDensity - chipTs) > 0.3f) c.textSize = chipTs
-        // Soat: tepadagi bo'sh joyga sig'adigan eng katta o'lcham
-        val topH = H - chipH - btnH - dp(14)
-        val weather = findViewById<View>(R.id.weatherBox)
-        val weatherW = if (weather.width > 0) weather.width else dp(90)
+        // Holat tugmalari: belgi + matn tugma ichiga sig'ishi shart
+        val chips = arrayOf(wifiChip, btChip, batteryChip, statusText)
+        for (i in 1 until chips.size) {
+            val lp = chips[i].layoutParams as LinearLayout.LayoutParams
+            if (lp.marginStart != gapChip) { lp.marginStart = gapChip; chips[i].layoutParams = lp }
+        }
+        val chipW = (W - gapChip * 3) / 4
+        val icon = (chipH * 0.5f).toInt().coerceIn(dp(11), dp(16))
+        var chipTs = (chipH * 0.4f / sd).coerceIn(9f, 13f)
+        val inner = chipW - dp(8) - icon - dp(3)
+        while (chipTs > 8f && textW(wifiChip, chipTs * sd, "100%") > inner) chipTs -= 0.5f
+        for (c in chips) {
+            if (abs(c.textSize / sd - chipTs) > 0.3f) c.textSize = chipTs
+            if (c.compoundDrawablePadding != dp(3)) c.compoundDrawablePadding = dp(3)
+            if (st == 1 && c.paddingBottom != (chipH * 0.18f).toInt()) c.setPadding(dp(4), 0, dp(4), (chipH * 0.18f).toInt())
+        }
+        if (icon != chipIconPx) { chipIconPx = icon; updateStatus() }
+        // Ob-havo: balandlikka qarab o'lcham, eni kartaning 40% idan oshmaydi
+        val weather = findViewById<LinearLayout>(R.id.weatherBox)
+        val topH = (H - chipH - btnH - gapChip - gapBtn).coerceAtLeast(dp(30))
+        val wTempPx = (topH * 0.2f).coerceIn(dpf(12f), dpf(20f))
+        val wSmallPx = (wTempPx * 0.62f).coerceIn(dpf(9f), dpf(12f))
+        if (abs(weatherTemp.textSize - wTempPx) > 1f) weatherTemp.setTextSize(TypedValue.COMPLEX_UNIT_PX, wTempPx)
+        if (abs(weatherIcon.textSize - wTempPx * 0.85f) > 1f) weatherIcon.setTextSize(TypedValue.COMPLEX_UNIT_PX, wTempPx * 0.85f)
+        for (t in arrayOf(weatherDesc, compassText)) if (abs(t.textSize - wSmallPx) > 0.5f) t.setTextSize(TypedValue.COMPLEX_UNIT_PX, wSmallPx)
+        if (weatherTemp.maxLines != 1) weatherTemp.maxLines = 1
+        if (weatherDesc.ellipsize != android.text.TextUtils.TruncateAt.END) weatherDesc.ellipsize = android.text.TextUtils.TruncateAt.END
+        val wMax = (W * 0.4f).toInt()
+        if (weatherDesc.maxWidth != wMax) weatherDesc.maxWidth = wMax
+        val cw = findViewById<View>(R.id.compassWell)
+        val cwS = (wSmallPx * 1.6f).toInt()
+        if (cw.layoutParams.width != cwS) { cw.layoutParams = cw.layoutParams.apply { width = cwS; height = cwS } }
+        weather.measure(View.MeasureSpec.makeMeasureSpec(wMax, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(topH, View.MeasureSpec.AT_MOST))
+        val weatherW = weather.measuredWidth.coerceAtMost(wMax)
+        // Soat va sana: chap tomonda, ob-havoga tegmaydi va pastdagi tugmalarga tushmaydi
         val time = findViewById<TextClock>(R.id.timeClock)
         val date = findViewById<TextView>(R.id.dateClock)
-        val byH = topH / 1.32f
-        val byW = (W - weatherW - dp(10)) / 2.7f
-        val ts = minOf(byH, byW).coerceAtLeast(dpf(26f))
-        if (abs(time.textSize - ts) > 1.5f) time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
-        val ds = (ts * 0.19f).coerceIn(dpf(11f), dpf(20f))
-        if (abs(date.textSize - ds) > 1f) date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
+        val leftW = (W - weatherW - dp(8)).coerceAtLeast(dp(60))
+        val dateText = date.text?.toString()?.takeIf { it.isNotEmpty() } ?: "chorshanba, 28 sentabr"
+        var ts = (topH * 0.8f).coerceAtMost(dpf(96f))
+        var ds = 0f
+        while (true) {
+            ds = (ts * 0.2f).coerceIn(dpf(10f), dpf(18f))
+            while (ds > dpf(9f) && textW(date, ds, dateText) > leftW) ds -= dpf(0.5f)
+            val h = lineH(time, ts) + dp(2) + lineH(date, ds)
+            val w = textW(time, ts, "00:00") * 1.04f
+            if ((h <= topH && w <= leftW) || ts <= dpf(20f)) break
+            ts -= dpf(1f)
+        }
+        if (abs(time.textSize - ts) > 1f) time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
+        if (abs(date.textSize - ds) > 0.5f) date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
+        if (date.maxWidth != leftW) date.maxWidth = leftW
+        if (date.ellipsize != android.text.TextUtils.TruncateAt.END) date.ellipsize = android.text.TextUtils.TruncateAt.END
         // Gradient soat: oqdan rang tusiga
         if (st == 1) time.post {
             val w = time.paint.measureText("00:00").coerceAtLeast(1f)
@@ -3608,6 +3688,7 @@ class DashActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 93) updateVoice()
+        if (requestCode == 95) ensureAvtoVideo(ask = false)
         if (requestCode == REQ_LOCATION) {
             startGps()
             refreshWeatherIfNeeded()
@@ -4175,14 +4256,44 @@ class DashActivity : Activity() {
         } catch (e: Exception) { }
     }
 
+    // ---- AvtoVideo papkasi: planshet xotirasining boshida avtomatik ochiladi ----
+    private val avtoVideoCheck = Runnable { if (!isFinishing) ensureAvtoVideo(ask = true) }
+
+    /** Papka bo'lmasa — ochadi; ruxsat yo'q bo'lsa (Android 11+) bir marta ruxsat so'raydi. */
+    private fun ensureAvtoVideo(ask: Boolean): Boolean {
+        if (OfflinePlayer.ensureFolder(this)) return true
+        if (!ask || prefs().getBoolean("avtovideo_asked", false) || !hasWindowFocus()) return false
+        prefs().edit().putBoolean("avtovideo_asked", true).apply()
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("📁 AvtoVideo papkasi")
+            .setMessage("Launcher planshet xotirasining boshida «AvtoVideo» papkasini o'zi ochib qo'yadi — videolar va qo'shiqlarni shu papkaga tashlaysiz.\n\n" +
+                if (Build.VERSION.SDK_INT >= 30) "Buning uchun keyingi oynada Avto Launcher'ga «Barcha fayllarga ruxsat» bering." else "Buning uchun xotiraga ruxsat bering.")
+            .setPositiveButton("Ruxsat berish") { _, _ -> askFolderPermission() }
+            .setNegativeButton("Keyinroq", null)
+            .show()
+        return false
+    }
+
+    private fun askFolderPermission() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (e2: Exception) { }
+            }
+        } else requestPermissions(SetupActivity.mediaPerms(), 95)
+    }
+
     /** Sozlamalar: internetsiz videolar. */
     private fun showOfflinePanel() {
         val ok = SetupActivity.mediaOk(this)
+        val folder = ensureAvtoVideo(ask = false)
         val n = if (ok) offline.scan(this).size else -1
         val msg = buildString {
             append("Internet uzilganda launcher YouTube o'rniga planshetdagi «AvtoVideo» papkasidagi video va qo'shiqlarni qo'yadi. Internet qaytganda — yana YouTube.\n\n")
-            append("Fayllarni joylash: planshet xotirasida «AvtoVideo» nomli papka oching (yoki Download/AvtoVideo) va MP4 / MP3 fayllarni shu yerga tashlang.\n\n")
-            append(if (!ok) "❌ Videolarni o'qish ruxsati yo'q" else "📁 Topilgan fayllar: $n ta").append('\n')
+            append("Fayllarni joylash: planshet xotirasining boshidagi «AvtoVideo» papkasiga MP4 / MP3 fayllarni tashlang.\n\n")
+            append(if (folder) "📁 Papka: ${OfflinePlayer.rootFolder().absolutePath}" else "📁 Papka hali ochilmagan — «Papkani ochish» ni bosing").append('\n')
+            append(if (!ok) "❌ Videolarni o'qish ruxsati yo'q" else "🎞 Topilgan fayllar: $n ta").append('\n')
             append("Avtomatik: ").append(if (offlineAuto()) "yoqiq" else "o'chiq")
         }
         val b = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -4191,6 +4302,10 @@ class DashActivity : Activity() {
             .setNegativeButton(if (offlineAuto()) "Avtomatikni o'chirish" else "Avtomatikni yoqish") { _, _ ->
                 prefs().edit().putBoolean("offline_auto", !offlineAuto()).apply()
             }
+        if (!folder) b.setNeutralButton("Papkani ochish") { _, _ ->
+            if (ensureAvtoVideo(ask = false)) Toast.makeText(this, "📁 AvtoVideo papkasi ochildi", Toast.LENGTH_LONG).show()
+            else askFolderPermission()
+        }
         if (!ok) b.setPositiveButton("Ruxsat berish") { _, _ -> requestPermissions(SetupActivity.mediaPerms(), 95) }
         else if (offOn()) b.setPositiveButton("To'xtatish (YouTube'ga)") { _, _ -> manualOffline = false; offline.stop() }
         else b.setPositiveButton("▶ Hozir qo'yish") { _, _ ->

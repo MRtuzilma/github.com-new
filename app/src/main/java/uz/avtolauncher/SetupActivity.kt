@@ -41,7 +41,9 @@ class SetupActivity : Activity() {
 
         fun mediaPerms(): Array<String> = if (Build.VERSION.SDK_INT >= 33)
             arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
-        else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        else if (Build.VERSION.SDK_INT >= 30) arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        // Android 10 va eski: AvtoVideo papkasini ochish uchun yozish ruxsati ham
+        else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
 
         fun mediaOk(c: Context) = mediaPerms().all { perm(c, it) }
 
