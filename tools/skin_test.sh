@@ -9,7 +9,7 @@ adb shell settings put system user_rotation 0
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION RECORD_AUDIO POST_NOTIFICATIONS READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do
   adb shell pm grant $PKG android.permission.$p 2>/dev/null || true
 done
-printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '<boolean name="setup_done" value="true" />' '<boolean name="test_ignore_bt" value="true" />' '</map>' > /tmp/dash.xml
+printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '<boolean name="setup_done" value="true" />' '<boolean name="test_ignore_bt" value="true" />' '<boolean name="test_weather" value="true" />' '</map>' > /tmp/dash.xml
 adb push /tmp/dash.xml /data/local/tmp/dash.xml
 adb emu geo fix 69.2401 41.2995 || true
 adb shell am start -n $PKG/.MainActivity; sleep 8

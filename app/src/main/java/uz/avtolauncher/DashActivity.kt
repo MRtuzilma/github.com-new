@@ -728,6 +728,7 @@ class DashActivity : Activity() {
         super.onResume()
         hideSystemBars()
         if (netCb != null) onNetChanged()
+        handler.postDelayed({ testWeather() }, 3000)
         checkLicense()
         refreshSlotIcons()
         if (MainActivity.homePending) {
@@ -1270,7 +1271,8 @@ class DashActivity : Activity() {
         }
 
         clockCard.background = neu(NeuDrawable.RECT, 26, cardDepth, NeuDrawable.RAISED)
-        clockCard.setPadding(cm, cm, cm, cm)
+        // Ichki chekka: hamma narsa kartaning yumaloq burchaklaridan ichkarida tursin
+        clockCard.setPadding(cm + dp(10), cm + dp(8), cm + dp(10), cm + dp(8))
         dockCard.background = neu(NeuDrawable.RECT, 30, cardDepth, NeuDrawable.RAISED)
         dockCard.setPadding(cm + dp(4), cm - dp(4), cm + dp(4), cm - dp(4))
 
@@ -3461,8 +3463,8 @@ class DashActivity : Activity() {
         val btnRow = findViewById<LinearLayout>(R.id.btnRow)
         val gapChip = dp(4); val gapBtn = dp(6)
         // Qator balandliklari: avval odatdagi, joy yetmasa — kichraytiriladi
-        var chipH = (H * 0.12f).toInt().coerceIn(dp(22), dp(34))
-        var btnH = (H * (if (st == 0) 0.26f else 0.22f)).toInt().coerceIn(dp(38), dp(76))
+        var chipH = (H * 0.11f).toInt().coerceIn(dp(22), dp(30))
+        var btnH = (H * (if (st == 0) 0.22f else 0.19f)).toInt().coerceIn(dp(36), dp(62))
         val minTop = dp(44)
         if (H - chipH - btnH - gapChip - gapBtn < minTop) {
             val spare = (H - gapChip - gapBtn - minTop).coerceAtLeast(dp(40))
@@ -3544,16 +3546,17 @@ class DashActivity : Activity() {
         // Soat va sana: chap tomonda, ob-havoga tegmaydi va pastdagi tugmalarga tushmaydi
         val time = findViewById<TextClock>(R.id.timeClock)
         val date = findViewById<TextView>(R.id.dateClock)
-        val leftW = (W - weatherW - dp(8)).coerceAtLeast(dp(60))
+        val leftW = (W - weatherW - dp(14)).coerceAtLeast(dp(60))
         val dateText = date.text?.toString()?.takeIf { it.isNotEmpty() } ?: "chorshanba, 28 sentabr"
-        var ts = (topH * 0.8f).coerceAtMost(dpf(96f))
+        // Soat kartaning tepa qismini to'ldirib yubormasin — o'rtacha, chiroyli o'lcham
+        var ts = (topH * 0.6f).coerceAtMost(dpf(76f))
         var ds = 0f
         while (true) {
             ds = (ts * 0.2f).coerceIn(dpf(10f), dpf(18f))
             while (ds > dpf(9f) && textW(date, ds, dateText) > leftW) ds -= dpf(0.5f)
             val h = lineH(time, ts) + dp(2) + lineH(date, ds)
             val w = textW(time, ts, "00:00") * 1.04f
-            if ((h <= topH && w <= leftW) || ts <= dpf(20f)) break
+            if ((h <= topH - dp(4) && w <= leftW) || ts <= dpf(20f)) break
             ts -= dpf(1f)
         }
         if (date.maxWidth != leftW) date.maxWidth = leftW
@@ -3564,7 +3567,7 @@ class DashActivity : Activity() {
         val clockBox = findViewById<View>(R.id.clockBox)
         for (k in 0 until 24) {
             clockBox.measure(unspec, unspec)
-            if ((clockBox.measuredHeight <= topH && clockBox.measuredWidth <= leftW) || ts <= dpf(16f)) break
+            if ((clockBox.measuredHeight <= topH - dp(2) && clockBox.measuredWidth <= leftW) || ts <= dpf(16f)) break
             ts *= 0.94f; ds = (ds * 0.96f).coerceAtLeast(dpf(8f))
             time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
             date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
@@ -3984,6 +3987,12 @@ class DashActivity : Activity() {
         weatherIcon.text = icon
         weatherTemp.text = temp
         weatherDesc.text = name
+    }
+
+    /** Faqat sinov uchun: emulyatorda ob-havo bo'lmaydi — namunaviy yozuv. */
+    private fun testWeather() {
+        if (!prefs().getBoolean("test_weather", false)) return
+        weatherIcon.text = "🌙"; weatherTemp.text = "-4°"; weatherDesc.text = "Biroz bulutli"; compassText.text = "Shimoli-g'arb"
     }
 
     private fun bestKnownLocation(): Location? {
