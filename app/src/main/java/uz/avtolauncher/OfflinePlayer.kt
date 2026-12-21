@@ -522,6 +522,18 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
         }
         q(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)
         q(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, false)
+        // Telefon hali "ro'yxatga olmagan" (yangi tashlangan) fayllar — papkaning o'zidan o'qiladi
+        try {
+            val have = out.map { it.title.lowercase() }.toHashSet()
+            val vExt = setOf("mp4", "mkv", "webm", "3gp", "avi", "mov", "m4v", "ts", "flv")
+            val aExt = setOf("mp3", "m4a", "aac", "ogg", "wav", "flac", "opus", "amr")
+            rootFolder().listFiles()?.forEach { f ->
+                val ext = f.extension.lowercase()
+                if (f.isFile && (ext in vExt || ext in aExt) && f.nameWithoutExtension.lowercase() !in have)
+                    out.add(Item(Uri.fromFile(f), f.nameWithoutExtension, ext in vExt, -1L, 0L))
+            }
+        } catch (e: Exception) { }
+        if (out.isEmpty()) Diag.log("Internetsiz pleyer: AvtoVideo'da fayl yo'q (papka: ${rootFolder().absolutePath}, bor=${rootFolder().isDirectory})")
         return out.sortedBy { it.title.lowercase() }
     }
 

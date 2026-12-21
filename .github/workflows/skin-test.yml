@@ -54,4 +54,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release view skintest >/dev/null 2>&1 || gh release create skintest --title "Ko'rinish sinovi rasmlari" --notes "test" --latest=false --prerelease
-          gh release upload skintest out/*.png out/logcat.txt --clobber || true
+          gh release upload skintest out/*.png out/logcat.txt out/diag.txt --clobber || true

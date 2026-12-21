@@ -11,6 +11,7 @@ for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION RECORD_AUDIO POST_NOTIFICAT
 done
 printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '<boolean name="setup_done" value="true" />' '</map>' > /tmp/dash.xml
 adb push /tmp/dash.xml /data/local/tmp/dash.xml
+adb emu geo fix 69.2401 41.2995 || true
 adb shell am start -n $PKG/.MainActivity; sleep 8
 adb shell am force-stop $PKG
 timeout 20 adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; cat /data/local/tmp/dash.xml > shared_prefs/dash.xml'"
@@ -52,12 +53,27 @@ for f in vid/*; do adb push "$f" /sdcard/AvtoVideo/ >/dev/null; done
 adb shell content call --method scan_volume --uri content://media --arg external_primary >/dev/null 2>&1
 for f in vid/*; do adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/AvtoVideo/$(basename $f)" >/dev/null; done
 sleep 5
-T0=$(date +%s)
+diag() { adb shell run-as $PKG cat cache/diag.txt 2>/dev/null; }
+waitdiag() { # $1 = qidiriladigan yozuv, $2 = nom
+  T0=$(date +%s); N0=$(diag | grep -c "$1")
+  for i in $(seq 1 30); do
+    sleep 1
+    if [ "$(diag | grep -c "$1")" -gt "$N0" ]; then echo "$2: $(( $(date +%s)-T0 )) s"; return; fi
+  done
+  echo "$2: 30 s ichida BO'LMADI"
+}
+adb exec-out screencap -p > $OUT/o0_online.png
+# 1) Wi-Fi ulangan, lekin internet yo'q (modem internetsiz)
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+for t in iptables ip6tables; do adb shell $t -I OUTPUT -p tcp --dport 443 -j REJECT; adb shell $t -I OUTPUT -p tcp --dport 80 -j REJECT; done
+waitdiag "AvtoVideo papkasidan qo'yilmoqda" "WI-FI BOR, INTERNET YO'Q -> AvtoVideo"
+sleep 3; adb exec-out screencap -p > $OUT/o1a_wifi_internetsiz.png
+for t in iptables ip6tables; do adb shell $t -D OUTPUT -p tcp --dport 443 -j REJECT; adb shell $t -D OUTPUT -p tcp --dport 80 -j REJECT; done
+waitdiag "Internet qaytdi" "INTERNET QAYTDI -> YouTube"
+sleep 5
+# 2) Tarmoq umuman yo'q
 adb shell svc wifi disable; adb shell svc data disable
-for i in $(seq 1 20); do
-  sleep 1
-  if adb logcat -d | grep -q "AvtoVideo papkasidan qo'yilmoqda"; then echo "INTERNETSIZ PLEYER $(( $(date +%s)-T0 )) s da yoqildi"; break; fi
-done
+waitdiag "AvtoVideo papkasidan qo'yilmoqda" "TARMOQ YO'Q -> AvtoVideo"
 sleep 4
 adb exec-out screencap -p > $OUT/o1_list.png
 # Kattalashtirish: video ustida tepaga surish
@@ -71,6 +87,7 @@ sleep 12; adb exec-out screencap -p > $OUT/o4_online.png
 adb shell wm size reset; adb shell wm density reset
 adb shell pidof $PKG >/dev/null && echo "OK oxirida" || echo "ILOVA YOPILDI oxirida"
 adb logcat -d > $OUT/logcat.txt
+diag > $OUT/diag.txt; echo "=== DIAG FAYL ==="; tail -60 $OUT/diag.txt
 echo "=== CRASH ==="
 grep -n -A45 "FATAL EXCEPTION\|Fatal signal" $OUT/logcat.txt | head -220
 echo "=== DIAG ==="

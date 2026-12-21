@@ -713,7 +713,7 @@ class DashActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
-        if (netCb != null) handler.postDelayed({ onNetChanged() }, 700)
+        if (netCb != null) onNetChanged()
         checkLicense()
         refreshSlotIcons()
         if (MainActivity.homePending) {
@@ -3415,7 +3415,9 @@ class DashActivity : Activity() {
     private fun lineH(tv: TextView, px: Float): Float {
         val p = android.graphics.Paint(tv.paint).apply { textSize = px }
         val fm = p.fontMetrics
-        return fm.descent - fm.ascent
+        // TextView odatda shrift "zaxirasi" bilan chizadi (includeFontPadding) — balandlik kattaroq
+        val h = if (tv.includeFontPadding) fm.bottom - fm.top else fm.descent - fm.ascent
+        return h * tv.lineSpacingMultiplier + tv.lineSpacingExtra + tv.paddingTop + tv.paddingBottom
     }
 
     private fun textW(tv: TextView, px: Float, text: String): Float {
@@ -3497,7 +3499,26 @@ class DashActivity : Activity() {
         val cw = findViewById<View>(R.id.compassWell)
         val cwS = (wSmallPx * 1.6f).toInt()
         if (cw.layoutParams.width != cwS) { cw.layoutParams = cw.layoutParams.apply { width = cwS; height = cwS } }
-        weather.measure(View.MeasureSpec.makeMeasureSpec(wMax, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(topH, View.MeasureSpec.AT_MOST))
+        if (compassText.maxWidth != wMax - cwS) compassText.maxWidth = wMax - cwS
+        if (compassText.ellipsize != android.text.TextUtils.TruncateAt.END) compassText.ellipsize = android.text.TextUtils.TruncateAt.END
+        // Haqiqiy o'lchab tekshiramiz: balandlikka sig'maguncha kichraytiramiz
+        val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        var wT = wTempPx; var wS = wSmallPx
+        for (k in 0 until 10) {
+            weather.measure(View.MeasureSpec.makeMeasureSpec(wMax, View.MeasureSpec.AT_MOST), unspec)
+            if (weather.measuredHeight + dp(4) <= topH || wT <= dpf(9f)) break
+            wT *= 0.88f; wS = (wS * 0.9f).coerceAtLeast(dpf(7f))
+            weatherTemp.setTextSize(TypedValue.COMPLEX_UNIT_PX, wT)
+            weatherIcon.setTextSize(TypedValue.COMPLEX_UNIT_PX, wT * 0.85f)
+            weatherDesc.setTextSize(TypedValue.COMPLEX_UNIT_PX, wS)
+            compassText.setTextSize(TypedValue.COMPLEX_UNIT_PX, wS)
+        }
+        // Juda past kartada kompas qatori sig'masa — yashiriladi
+        val compassRow = compassText.parent as View
+        if (weather.measuredHeight + dp(4) > topH) {
+            if (compassRow.visibility != View.GONE) compassRow.visibility = View.GONE
+            weather.measure(View.MeasureSpec.makeMeasureSpec(wMax, View.MeasureSpec.AT_MOST), unspec)
+        } else if (compassRow.visibility != View.VISIBLE) compassRow.visibility = View.VISIBLE
         val weatherW = weather.measuredWidth.coerceAtMost(wMax)
         // Soat va sana: chap tomonda, ob-havoga tegmaydi va pastdagi tugmalarga tushmaydi
         val time = findViewById<TextClock>(R.id.timeClock)
@@ -3514,10 +3535,19 @@ class DashActivity : Activity() {
             if ((h <= topH && w <= leftW) || ts <= dpf(20f)) break
             ts -= dpf(1f)
         }
-        if (abs(time.textSize - ts) > 1f) time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
-        if (abs(date.textSize - ds) > 0.5f) date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
         if (date.maxWidth != leftW) date.maxWidth = leftW
         if (date.ellipsize != android.text.TextUtils.TruncateAt.END) date.ellipsize = android.text.TextUtils.TruncateAt.END
+        if (abs(time.textSize - ts) > 1f) time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
+        if (abs(date.textSize - ds) > 0.5f) date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
+        // Haqiqiy o'lchab tekshiramiz: soat+sana chapdagi joyga to'liq sig'sin
+        val clockBox = findViewById<View>(R.id.clockBox)
+        for (k in 0 until 24) {
+            clockBox.measure(unspec, unspec)
+            if ((clockBox.measuredHeight <= topH && clockBox.measuredWidth <= leftW) || ts <= dpf(16f)) break
+            ts *= 0.94f; ds = (ds * 0.96f).coerceAtLeast(dpf(8f))
+            time.setTextSize(TypedValue.COMPLEX_UNIT_PX, ts)
+            date.setTextSize(TypedValue.COMPLEX_UNIT_PX, ds)
+        }
         // Gradient soat: oqdan rang tusiga
         if (st == 1) time.post {
             val w = time.paint.measureText("00:00").coerceAtLeast(1f)
@@ -4213,15 +4243,23 @@ class DashActivity : Activity() {
     private var manualOffline = false
 
     private val goOffline = Runnable {
-        if (!offlineAuto() || offOn() || webAway || !SetupActivity.mediaOk(this)) return@Runnable
+        if (offOn()) return@Runnable
+        if (!offlineAuto()) { Diag.log("AvtoVideo: avtomatik o'tish o'chirilgan"); return@Runnable }
+        if (webAway) { Diag.log("AvtoVideo: YouTube butun ekrandan qaytarilmoqda"); FullVideoActivity.Link.close(); handler.postDelayed(goOfflineRetry, 1500); return@Runnable }
         if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
-        if (offline.start()) {
+        if (!offline.start()) {
+            Diag.log("AvtoVideo: fayl topilmadi (media ruxsati=${SetupActivity.mediaOk(this)}, papka=${OfflinePlayer.rootFolder().isDirectory})")
+            if (::web.isInitialized) web.evaluateJavascript(YT_PLAY_JS, null)
+            Toast.makeText(this, "📴 Internet yo'q, lekin AvtoVideo papkasida video topilmadi", Toast.LENGTH_LONG).show()
+        } else {
             manualOffline = false
             dashControls?.setActive(false)
             Diag.log("Internet yo'q — AvtoVideo papkasidan qo'yilmoqda")
             Toast.makeText(this, "📴 Internet yo'q — AvtoVideo'dagi videolar qo'yildi", Toast.LENGTH_LONG).show()
         }
     }
+
+    private val goOfflineRetry = Runnable { if (probeFails >= 2 && !offOn()) goOffline.run() }
 
     private fun goOnline() {
         handler.removeCallbacks(goOffline)
@@ -4239,28 +4277,70 @@ class DashActivity : Activity() {
     } catch (e: Exception) { true }
 
     @Volatile private var probing = false
+    private var probeFails = 0
+    private var probeOks = 0
+    private var lastNetState = ""
 
-    /** Internetni tez tekshirish: tarmoq umuman yo'q — ~1 s da, Wi-Fi/modem bor-u internet yo'q — 2-3 s da AvtoVideo. */
-    private fun onNetChanged() {
-        if (netValid()) { goOnline(); return }
-        if (offOn()) return
-        val hasNet = try { getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null } catch (e: Exception) { false }
-        handler.removeCallbacks(goOffline)
-        if (!hasNet) { handler.postDelayed(goOffline, 1000); return }
+    /** Internet haqiqatan ishlayaptimi — Google'ning bo'sh sahifasini 2,5 soniyada olishga urinib ko'ramiz. */
+    private fun probeInternet(): Boolean {
+        for (u in arrayOf("https://clients3.google.com/generate_204", "https://www.youtube.com/generate_204")) {
+            try {
+                val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 2500; c.readTimeout = 2500; c.useCaches = false; c.instanceFollowRedirects = false
+                val code = c.responseCode; c.disconnect()
+                if (code == 204 || code in 200..299) return true
+            } catch (e: Exception) { }
+        }
+        return false
+    }
+
+    /**
+     * Internetni doim tekshirib turadi (har 4 soniyada). Android'ning "internet bor" belgisiga ishonmaymiz:
+     * telefon modemiga ulangan Wi-Fi ulanib turaveradi, lekin internet yo'q bo'lishi mumkin.
+     * Tarmoq umuman yo'q — darrov; Wi-Fi bor-u internet yo'q — 2 marta (≈3-6 s) javob kelmasa — AvtoVideo.
+     */
+    private val netLoop = object : Runnable {
+        override fun run() {
+            handler.removeCallbacks(this)
+            checkNetNow()
+            handler.postDelayed(this, if (offOn()) 6000 else 4000)
+        }
+    }
+
+    private fun onNetChanged() { handler.removeCallbacks(netLoop); handler.postDelayed(netLoop, 300) }
+
+    private fun checkNetNow() {
+        val hasNet = try { getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null } catch (e: Exception) { true }
+        if (!hasNet) {
+            probeOks = 0; probeFails = 99
+            netState("tarmoq yo'q")
+            if (!offOn()) { handler.removeCallbacks(goOffline); handler.postDelayed(goOffline, 700) }
+            return
+        }
         if (probing) return
         probing = true
         Thread {
-            val ok = try {
-                val c = java.net.URL("https://clients3.google.com/generate_204").openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 2500; c.readTimeout = 2500; c.useCaches = false
-                val code = c.responseCode; c.disconnect(); code in 200..399
-            } catch (e: Exception) { false }
+            val ok = probeInternet()
             probing = false
             runOnUiThread {
-                if (ok) goOnline()
-                else if (!netValid() && !offOn()) { handler.removeCallbacks(goOffline); handler.post(goOffline) }
+                if (ok) {
+                    probeFails = 0; probeOks++
+                    netState("internet bor")
+                    if (offOn() && probeOks >= 2) goOnline()
+                } else {
+                    probeOks = 0; probeFails++
+                    netState("Wi-Fi bor, internet javob bermadi ($probeFails)")
+                    if (!offOn() && probeFails >= 2) { handler.removeCallbacks(goOffline); handler.post(goOffline) }
+                    else if (!offOn()) { handler.removeCallbacks(netLoop); handler.postDelayed(netLoop, 1200) }
+                }
             }
         }.start()
+    }
+
+    private fun netState(st: String) {
+        if (st == lastNetState) return
+        lastNetState = st
+        Diag.log("Internet: $st")
     }
 
     private fun watchNetwork() {
@@ -4273,7 +4353,7 @@ class DashActivity : Activity() {
             }
             cm.registerDefaultNetworkCallback(cb)
             netCb = cb
-            handler.postDelayed({ onNetChanged() }, 1500)
+            handler.postDelayed(netLoop, 1500)
         } catch (e: Exception) { }
     }
 
