@@ -81,37 +81,45 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     private var bgMp: android.media.MediaPlayer? = null
     val inBackground: Boolean get() = bgMp != null
 
+    private var bgReady = false
+    private var bgFrom = 0
     private var lastPos = 0
-    private var lastPlayAt = 0L
-
-    /** Hozir o'ynayaptimi yoki bir lahza oldin o'ynayotgan edimi (ekran yopilayotganda video o'zi to'xtab qoladi). */
-    fun wasPlayingRecently(): Boolean =
-        active && (playing || android.os.SystemClock.uptimeMillis() - lastPlayAt < 1500)
+    /** Launcher oynasi ko'rinmayapti (boshqa ilova ochiq) — video o'rniga faqat ovoz qo'yiladi. */
+    var hidden = false
+        private set
+    /**
+     * Foydalanuvchi pauza bosmaganmi. Fonga o'tishda aynan shunga qaraladi: boshqa ilova ochilganda
+     * Android video oynasini launcherga xabar bermasdan oldin yopadi va "o'ynayaptimi" degan savolga "yo'q" deydi.
+     */
+    var wantPlay = false
+        private set
 
     /** Launcher yopildi (boshqa ilova ochildi): o'sha joydan faqat ovoz bilan davom etadi. */
     fun goBackground() {
-        if (full || !active || bgMp != null || fullOpen) return
-        val now = try { video.isPlaying } catch (e: Exception) { false }
-        if (!now && android.os.SystemClock.uptimeMillis() - lastPlayAt > 1500) return
-        val pos = if (now) position else lastPos
+        if (full || !active || hidden) return
+        hidden = true
+        if (fullOpen || !wantPlay) return
+        val pos = if (try { video.isPlaying } catch (e: Exception) { false }) position else lastPos
         try { video.pause() } catch (e: Exception) { }
         startBg(pos)
     }
+
+    /** Launcher ko'rinmayotganda boshlanadigan bo'lsa — darrov fon rejimida. */
+    fun hideNow() { hidden = true }
 
     private fun startBg(pos: Int) {
         val item = list.getOrNull(idx) ?: return
         releaseBg()
         val mp = android.media.MediaPlayer()
         try {
-            mp.setAudioAttributes(android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            mp.setAudioAttributes(bgAttrs)
             mp.setWakeMode(context, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             mp.setDataSource(context, item.uri)
             mp.setOnPreparedListener { p ->
                 if (bgMp !== p) return@setOnPreparedListener
+                bgReady = true
                 if (pos > 0) p.seekTo(pos)
-                p.start()
+                if (wantPlay) { takeFocus(); p.start() }
                 onState?.invoke()
             }
             mp.setOnCompletionListener { p -> if (bgMp === p) bgStep(1) }
@@ -119,38 +127,90 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
                 if (bgMp === p) handler.postDelayed({ if (bgMp === p) bgStep(1) }, 500)
                 true
             }
+            bgFrom = pos
+            bgReady = false
             bgMp = mp
             mp.prepareAsync()
         } catch (e: Exception) {
+            Diag.log("AvtoVideo fon: fayl ochilmadi ($e)")
             bgMp = null
             try { mp.release() } catch (x: Exception) { }
         }
     }
 
+    private val bgAttrs = android.media.AudioAttributes.Builder()
+        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
+
+    // Navigator gapirganda ovoz pasayadi; qo'ng'iroqda pauza bo'lib, keyin davom etadi;
+    // boshqa musiqa ilovasi qo'yilsa — to'xtaydi (ikkalasi birga chalinmasin)
+    private var focusPaused = false
+    private val focusL = android.media.AudioManager.OnAudioFocusChangeListener { c ->
+        handler.post {
+            val mp = bgMp
+            if (mp != null && bgReady) try {
+                when (c) {
+                    android.media.AudioManager.AUDIOFOCUS_LOSS -> { if (mp.isPlaying) { mp.pause(); wantPlay = false; Diag.log("AvtoVideo fon: boshqa ilova ovoz qo'ydi — pauza"); onState?.invoke() } }
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (mp.isPlaying) { mp.pause(); focusPaused = true; onState?.invoke() }
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> mp.setVolume(0.3f, 0.3f)
+                    android.media.AudioManager.AUDIOFOCUS_GAIN -> {
+                        mp.setVolume(1f, 1f)
+                        if (focusPaused && wantPlay) { mp.start(); onState?.invoke() }
+                        focusPaused = false
+                    }
+                }
+            } catch (e: Exception) { }
+        }
+    }
+    private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+    private var focusReq: Any? = null
+
+    private fun takeFocus() {
+        focusPaused = false
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                val r = (focusReq as? android.media.AudioFocusRequest) ?: android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(bgAttrs).setOnAudioFocusChangeListener(focusL).build().also { focusReq = it }
+                am.requestAudioFocus(r)
+            } else @Suppress("DEPRECATION")
+                am.requestAudioFocus(focusL, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN)
+        } catch (e: Exception) { }
+    }
+
+    private fun dropFocus() {
+        focusPaused = false
+        try {
+            if (Build.VERSION.SDK_INT >= 26) (focusReq as? android.media.AudioFocusRequest)?.let { am.abandonAudioFocusRequest(it) }
+            else @Suppress("DEPRECATION") am.abandonAudioFocus(focusL)
+        } catch (e: Exception) { }
+    }
+
     private fun bgStep(d: Int) {
         if (list.isEmpty()) return
         idx = (idx + d + list.size) % list.size
-        prefs.edit().putInt("offline_idx", idx).apply()
-        title.text = (if (list[idx].video) "🎬 " else "🎵 ") + list[idx].title
-        startBg(0)
-        onState?.invoke()
+        play()
     }
 
     private fun releaseBg() {
         val mp = bgMp ?: return
         bgMp = null
+        bgReady = false
         try { mp.stop() } catch (e: Exception) { }
         try { mp.release() } catch (e: Exception) { }
     }
 
     /** Launcherga qaytildi: video o'sha joydan, o'sha holatda davom etadi. */
     fun goForeground() {
-        val mp = bgMp ?: return
-        val pos = try { mp.currentPosition } catch (e: Exception) { 0 }
-        val pl = try { mp.isPlaying } catch (e: Exception) { true }
+        if (!hidden) return
+        hidden = false
+        val mp = bgMp
+        val pos = if (mp == null) lastPos else if (!bgReady) bgFrom else try { mp.currentPosition } catch (e: Exception) { bgFrom }
         releaseBg()
-        if (active) play(pos, pl)
+        dropFocus()
+        if (active && !fullOpen) play(pos, wantPlay)
     }
+    /** Oxirgi ma'lum joy (video oynasi yopilgan bo'lsa ham). */
+    val resumePos: Int get() = position.let { if (it > 0) it else lastPos }
     val position: Int get() = try { video.currentPosition } catch (e: Exception) { 0 }
     /** O'ynash holati o'zgarganda (launcher tugmasi belgisi uchun). */
     var onState: (() -> Unit)? = null
@@ -170,7 +230,7 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
         override fun run() {
             if (ctl.visibility == View.VISIBLE && active) updateTime()
             if (active && bgMp == null) try {
-                if (video.isPlaying) { lastPos = video.currentPosition; lastPlayAt = android.os.SystemClock.uptimeMillis() }
+                if (video.isPlaying) lastPos = video.currentPosition
             } catch (e: Exception) { }
             handler.postDelayed(this, 500)
         }
@@ -668,6 +728,8 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     fun stop() {
         if (fullOpen) FullOfflineActivity.Link.current?.closeFull()
         releaseBg()
+        dropFocus()
+        wantPlay = false
         if (!active) return
         active = false
         try { video.stopPlayback() } catch (e: Exception) { }
@@ -681,6 +743,8 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
         val it = list.getOrNull(idx) ?: return
         if (!full) prefs.edit().putInt("offline_idx", idx).apply()
         title.text = (if (it.video) "🎬 " else "🎵 ") + it.title
+        wantPlay = autoPlay
+        lastPos = seekMs
         vw = 0; vh = 0
         art.visibility = if (it.video) View.GONE else View.VISIBLE
         if (!it.video) {
@@ -692,7 +756,11 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
                 if (b != null) handler.post { if (list.getOrNull(idx) === it) { thumbs.put(key, b); art.imageTintList = null; art.setImageBitmap(b) } }
             }
         }
-        try {
+        if (hidden && !full) {
+            // Launcher ko'rinmayapti — faqat ovoz
+            releaseBg()
+            if (autoPlay) startBg(seekMs)
+        } else try {
             video.setVideoURI(it.uri)
             if (seekMs > 0) video.seekTo(seekMs)
             if (autoPlay) video.start()
@@ -714,14 +782,15 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
         if (full || !active || fullOpen) return
         val act = context as? Activity ?: return
         val pos = position
-        val wasPlaying = video.isPlaying
+        val wasPlaying = wantPlay
         try { video.pause() } catch (e: Exception) { }
         FullOfflineActivity.Link.list = list
         FullOfflineActivity.Link.idx = idx
         FullOfflineActivity.Link.pos = pos
         FullOfflineActivity.Link.playing = wasPlaying
-        FullOfflineActivity.Link.onExit = { i, p, pl ->
+        FullOfflineActivity.Link.onExit = { i, p, pl, away ->
             fullOpen = false
+            hidden = away // boshqa ilova ochilgan bo'lsa — ovoz fonda davom etadi
             if (active) {
                 idx = i.coerceIn(0, (list.size - 1).coerceAtLeast(0))
                 play(p, pl)
@@ -759,17 +828,23 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
 
     fun toggle() {
         bgMp?.let { mp ->
-            try { if (mp.isPlaying) mp.pause() else mp.start() } catch (e: Exception) { }
+            focusPaused = false
+            if (!bgReady) wantPlay = !wantPlay
+            else try {
+                if (mp.isPlaying) { mp.pause(); wantPlay = false } else { takeFocus(); mp.start(); wantPlay = true }
+            } catch (e: Exception) { }
             onState?.invoke(); return
         }
         fwd()?.let { it.toggle(); return }
         if (!active) return
-        if (video.isPlaying) { video.pause(); btnPlay.setImageResource(R.drawable.ic_play) }
+        if (hidden && !full) { wantPlay = true; startBg(lastPos); return }
+        wantPlay = !video.isPlaying
+        if (video.isPlaying) { lastPos = position; video.pause(); btnPlay.setImageResource(R.drawable.ic_play) }
         else { video.start(); btnPlay.setImageResource(R.drawable.ic_pause) }
         onState?.invoke()
     }
 
-    fun pause() { if (bgMp != null) { if (playing) toggle(); return }; fwd()?.let { it.pause(); return }; if (active && video.isPlaying) toggle() }
+    fun pause() { if (bgMp != null) { if (wantPlay) toggle(); return }; fwd()?.let { it.pause(); return }; if (active && !hidden && video.isPlaying) toggle() }
     fun resume() { if (bgMp != null) { if (!playing) toggle(); return }; fwd()?.let { it.resume(); return }; if (active && !video.isPlaying) toggle() }
     fun seekBy(ms: Int) {
         fwd()?.let { it.seekBy(ms); return }

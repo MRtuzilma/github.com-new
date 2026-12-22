@@ -65,6 +65,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Android 9 va eski: "asosiy ekran" tanlash oynasini chiqarish uchun bir lahzaga yoqiladi -->
+        <activity-alias
+            android:name=".HomeAskAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".AppDrawerActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard"

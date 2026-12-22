@@ -22,8 +22,8 @@ class FullOfflineActivity : Activity() {
         var idx = 0
         var pos = 0
         var playing = true
-        /** Yopilganda: (qaysi fayl, joyi ms, o'ynayaptimi). */
-        var onExit: ((Int, Int, Boolean) -> Unit)? = null
+        /** Yopilganda: (qaysi fayl, joyi ms, o'ynayaptimi, boshqa ilova ochilgani uchunmi). */
+        var onExit: ((Int, Int, Boolean, Boolean) -> Unit)? = null
         var current: FullOfflineActivity? = null
     }
 
@@ -115,15 +115,15 @@ class FullOfflineActivity : Activity() {
         overridePendingTransition(0, 0)
     }
 
-    private fun report() {
+    private fun report(away: Boolean = false) {
         val i = player.idx
-        val p = player.position
-        val pl = player.playing
+        val p = player.resumePos
+        val pl = player.wantPlay
         Link.current = null
         val cb = Link.onExit
         Link.onExit = null
         player.stop()
-        cb?.invoke(i, p, pl)
+        cb?.invoke(i, p, pl, away)
     }
 
     @Deprecated("Activity API")
@@ -137,8 +137,18 @@ class FullOfflineActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /** Boshqa ilova ochildi (Home yoki almashtirish): ovoz launcher pleyerida fonda davom etadi. */
+    override fun onStop() {
+        super.onStop()
+        if (!closed && ::player.isInitialized) {
+            closed = true
+            report(away = true)
+            finish()
+        }
+    }
+
     override fun onDestroy() {
-        if (!closed && ::player.isInitialized) { closed = true; report() }
+        if (!closed && ::player.isInitialized) { closed = true; report(away = true) }
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

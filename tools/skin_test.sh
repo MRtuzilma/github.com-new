@@ -9,10 +9,25 @@ adb shell settings put system user_rotation 0
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION RECORD_AUDIO POST_NOTIFICATIONS READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do
   adb shell pm grant $PKG android.permission.$p 2>/dev/null || true
 done
-printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '<boolean name="setup_done" value="true" />' '<boolean name="test_ignore_bt" value="true" />' '<boolean name="test_weather" value="true" />' '</map>' > /tmp/dash.xml
+printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '<boolean name="setup_done" value="true" />' '<boolean name="test_ignore_bt" value="true" />' '<boolean name="test_weather" value="true" />' '<int name="home_asked" value="99999" />' '</map>' > /tmp/dash.xml
 adb push /tmp/dash.xml /data/local/tmp/dash.xml
 adb emu geo fix 69.2401 41.2995 || true
-adb shell am start -n $PKG/.MainActivity; sleep 8
+adb shell am start -n $PKG/.MainActivity; sleep 14
+# Birinchi ochilish: asosiy ekran so'rovi o'zi chiqishi kerak
+adb exec-out screencap -p > $OUT/h1_sorov.png
+echo "ASOSIY EKRAN (oldin): $(adb shell cmd role holders android.app.role.HOME 2>/dev/null; adb shell cmd package resolve-activity -c android.intent.category.HOME -a android.intent.action.MAIN | grep -m1 packageName)"
+adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | sed 's/^/OLDINGI OYNA: /'
+taptext() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1; P=$(python3 - "$1" <<'PY'
+import re,sys
+try: s=open('/tmp/u.xml',encoding='utf-8',errors='ignore').read()
+except Exception: s=''
+m=re.search(r'text="'+sys.argv[1]+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',s)
+if m: print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2)
+PY
+); echo "bosildi '$1': $P"; [ -n "$P" ] && adb shell input tap $P; sleep 2; }
+taptext "Avto Launcher"; taptext "Set as default"; sleep 3
+adb exec-out screencap -p > $OUT/h2_keyin.png
+echo "ASOSIY EKRAN (keyin): $(adb shell cmd package resolve-activity -c android.intent.category.HOME -a android.intent.action.MAIN | grep -m1 packageName)"
 adb shell am force-stop $PKG
 timeout 20 adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; cat /data/local/tmp/dash.xml > shared_prefs/dash.xml'"
 adb logcat -c
@@ -92,12 +107,26 @@ adb shell svc wifi disable; adb shell svc data disable
 waitdiag "AvtoVideo papkasidan qo'yilmoqda" "TARMOQ YO'Q -> AvtoVideo"
 sleep 4
 # Boshqa ilova ochilganda AvtoVideo ovozi davom etishi kerak
+audio() { adb shell dumpsys audio | grep "AudioPlaybackConfiguration" | grep "state:started" | grep -c "u/pid:$(adb shell dumpsys package $PKG | grep -m1 -o 'userId=[0-9]*' | cut -d= -f2)/" | sed "s/^/OVOZ CHALINYAPTI ($1): /"; }
+audio "launcherda"
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 8
-diag | grep -E "fonda ovoz|yopilmoqda" | tail -3 | sed "s/^/FON: /"
-adb shell dumpsys audio | grep -iE "state:started" | head -3 | sed 's/^/AUDIO: /'
+audio "boshqa ilova, 8 s"; sleep 25; audio "boshqa ilova, 33 s - keyingi faylga o'tgan"
 adb exec-out screencap -p > $OUT/o5_boshqa_ilova.png
+adb shell dumpsys notification --noredact | grep -m3 -E "android.title=.*🎞|fon rejimida" | sed 's/^/BILDIRISHNOMA: /'
+adb shell input keyevent 127; sleep 2; audio "pauza tugmasi"
+adb shell input keyevent 126; sleep 2; audio "davom tugmasi"
 adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 6
-diag | grep -c "launcherga qaytildi" | sed 's/^/QAYTISH YOZUVI: /'
+audio "launcherga qaytdi"
+# To'liq ekrandan boshqa ilovaga
+W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); WW=${W%x*}; HH=${W#*x}
+adb shell input swipe $((WW*15/100)) $((HH*25/100)) $((WW*15/100)) $((HH*5/100)) 120; sleep 4
+adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | sed 's/^/OLDINGI OYNA: /'
+audio "to'liq ekran"
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 8
+audio "to'liq ekrandan boshqa ilova"
+adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 6
+audio "yana launcher"
+diag | grep -E "AvtoVideo|Asosiy ekran" | tail -14 | sed "s/^/FON: /"
 sleep 4
 adb exec-out screencap -p > $OUT/o1_list.png
 # Kattalashtirish: video ustida tepaga surish

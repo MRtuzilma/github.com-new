@@ -77,7 +77,7 @@ class BgPlayService : Service() {
             val openFlags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
             b.setSmallIcon(R.drawable.ic_music)
                 .setContentTitle(title.ifEmpty { "YouTube" })
-                .setContentText("YouTube — fon rejimida")
+                .setContentText(if (title.startsWith("🎞")) "AvtoVideo — fon rejimida" else "YouTube — fon rejimida")
                 .setContentIntent(PendingIntent.getActivity(ctx, 10, open, openFlags))
                 .setOngoing(playing)
                 .setShowWhen(false)

@@ -525,7 +525,7 @@ class DashActivity : Activity() {
         offline = OfflinePlayer(this).also {
             it.onState = {
                 updatePlayIcon(); updateAvtoBtn()
-                if (it.inBackground) { BgPlayService.title = "🎞 " + it.currentTitle; BgPlayService.playing = it.playing; BgPlayService.refresh(this) }
+                if (it.hidden && it.inBackground) showOfflineBg()
             }
             it.onTwoFingerTap = { blackOut() }
             videoClip.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -701,7 +701,8 @@ class DashActivity : Activity() {
         web.resumeTimers()
         handler.postDelayed(webWatch, 4000)
         BgPlayService.stop(this) // launcher ko'rinib turibdi — fon xizmati kerak emas
-        if (offline.inBackground) { offline.goForeground(); Diag.log("AvtoVideo: launcherga qaytildi — video davom etmoqda") }
+        handler.postDelayed({ if (uiStarted) BgPlayService.stop(this) }, 1500) // xizmat endigina ishga tushayotgan bo'lsa
+        if (offline.hidden) { offline.goForeground(); Diag.log("AvtoVideo: launcherga qaytildi — video davom etmoqda") }
         val tf = IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_DATE_CHANGED)
@@ -792,15 +793,10 @@ class DashActivity : Activity() {
         web.url?.let { prefs().edit().putString("url", it).apply() }
         if (offOn() && !isFinishing) {
             // AvtoVideo: boshqa ilova ochilganda ovoz bilan davom etadi
-            Diag.log("AvtoVideo: launcher yopilmoqda (o'ynayapti=${offline.wasPlayingRecently()}, fon=${bgPlayEnabled()})")
-            if (bgPlayEnabled() && offline.wasPlayingRecently()) {
+            if (bgPlayEnabled()) {
                 offline.goBackground()
-                if (offline.inBackground) {
-                    startBgPlay()
-                    BgPlayService.title = "🎞 " + offline.currentTitle
-                    BgPlayService.refresh(this)
-                    Diag.log("AvtoVideo: boshqa ilova ochildi — fonda ovoz davom etmoqda")
-                }
+                Diag.log("AvtoVideo: boshqa ilova ochildi — " + (if (offline.inBackground) "fonda ovoz davom etmoqda" else "pauzada edi yoki to'liq ekran ochiq"))
+                if (offline.inBackground) showOfflineBg()
             }
             web.onPause()
         } else if (!webAway) {
@@ -3035,6 +3031,14 @@ class DashActivity : Activity() {
         BgPlayService.start(this)
     }
 
+    /** AvtoVideo fonda: bildirishnoma (qo'shiq nomi, ⏮ ⏯ ⏭) va ilovani uxlatmaslik. */
+    private fun showOfflineBg() {
+        if (!BgPlayService.running && offline.wantPlay) startBgPlay()
+        BgPlayService.title = "🎞 " + offline.currentTitle
+        BgPlayService.playing = offline.wantPlay
+        BgPlayService.refresh(this)
+    }
+
     private fun askNotificationsOnce() {
         if (Build.VERSION.SDK_INT < 33) return
         if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
@@ -3780,6 +3784,14 @@ class DashActivity : Activity() {
                 return
             }
         }
+        // Ilova o'rnatilgan/yangilangan, lekin asosiy ekran emas — bir marta tizim so'rovi chiqadi
+        val ver = try { @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0).versionCode } catch (e: Exception) { 0 }
+        if (prefs().getInt("home_asked", 0) < ver) {
+            prefs().edit().putInt("home_asked", ver).apply()
+            if (!SetupActivity.isHome(this)) {
+                try { startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_HOME_ONLY, true)); return } catch (e: Exception) { }
+            }
+        }
         if (!License.valid(this)) {
             try { startActivity(Intent(this, LicenseActivity::class.java)) } catch (e: Exception) { }
             return
@@ -4298,6 +4310,10 @@ class DashActivity : Activity() {
             return@Runnable
         }
         offWaitBt = false
+        // Boshqa ilova ochiq va hech narsa chalinmayotgan bo'lsa — o'zidan-o'zi boshlanmaydi (launcherga qaytganda boshlanadi)
+        val away = !uiStarted && !webAway
+        if (away && !(BgPlayService.running && BgPlayService.playing)) return@Runnable
+        if (away) offline.hideNow()
         if (webAway) { Diag.log("AvtoVideo: YouTube butun ekrandan qaytarilmoqda"); FullVideoActivity.Link.close(); handler.postDelayed(goOfflineRetry, 1500); return@Runnable }
         if (::web.isInitialized) web.evaluateJavascript(YT_PAUSE_JS, null)
         if (!offline.start()) {
@@ -4359,7 +4375,18 @@ class DashActivity : Activity() {
         offWaitBt = false
         if (!offOn() || manualOffline) return
         offPausedByBt = false
+        val was = offline.wantPlay
         offline.stop()
+        if (!uiStarted) {
+            // Boshqa ilova ochiq: YouTube fonda davom etadi (AvtoVideo pauzada bo'lgan bo'lsa — jim turadi)
+            Diag.log("Internet qaytdi — YouTube (fonda, davom=$was)")
+            if (was && ::web.isInitialized) {
+                web.onResume()
+                BgPlayService.title = ytTitle
+                handler.postDelayed({ web.evaluateJavascript(YT_PLAY_JS, null) }, 1500)
+            }
+            return
+        }
         Diag.log("Internet qaytdi — YouTube")
         Toast.makeText(this, "🌐 Internet qaytdi — YouTube", Toast.LENGTH_SHORT).show()
         if (::web.isInitialized) handler.postDelayed({ web.evaluateJavascript(YT_PLAY_JS, null) }, 1500)

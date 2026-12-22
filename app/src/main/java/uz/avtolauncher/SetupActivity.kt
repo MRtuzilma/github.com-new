@@ -37,6 +37,37 @@ class SetupActivity : Activity() {
             return r?.activityInfo?.packageName == c.packageName
         }
 
+        const val EXTRA_HOME_ONLY = "home_only"
+        private const val REQ_HOME = 7
+        private var homeAskedAt = 0L
+
+        /** Tizimning «Avto Launcher asosiy ekran bo'lsinmi?» oynasini chiqaradi — sozlamalarga kirish shart emas. */
+        fun askHome(a: Activity) {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val rm = a.getSystemService(android.app.role.RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) try {
+                    homeAskedAt = android.os.SystemClock.elapsedRealtime()
+                    a.startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), REQ_HOME)
+                    return
+                } catch (e: Exception) { }
+            } else try {
+                // Android 9 va eski: vaqtincha ikkinchi "bosh ekran" yoqiladi — shunda tizim qaysi biri doimiy bo'lishini o'zi so'raydi
+                val alias = ComponentName(a.packageName, "uz.avtolauncher.HomeAskAlias")
+                val pm = a.packageManager
+                pm.setComponentEnabledSetting(alias, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+                a.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                pm.setComponentEnabledSetting(alias, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP)
+                return
+            } catch (e: Exception) { }
+            openHomeSettings(a)
+        }
+
+        private fun openHomeSettings(a: Activity) {
+            try { a.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) {
+                try { a.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (x: Exception) { }
+            }
+        }
+
         private fun perm(c: Context, p: String) = c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
         fun mediaPerms(): Array<String> = if (Build.VERSION.SDK_INT >= 33)
@@ -53,15 +84,7 @@ class SetupActivity : Activity() {
         private fun steps(): List<Step> {
             val l = ArrayList<Step>()
             l.add(Step("🏠 Asosiy ekran", "Launcher planshet yoqilganda doim birinchi ochiladi", { isHome(it) }) { a ->
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val rm = a.getSystemService(android.app.role.RoleManager::class.java)
-                    if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) {
-                        try { a.startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), 7); return@Step } catch (e: Exception) { }
-                    }
-                }
-                try { a.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) {
-                    try { a.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (x: Exception) { }
-                }
+                askHome(a)
             })
             l.add(Step("📍 Joylashuv (GPS)", "Tezlik, xarita, tezlik cheklovi", {
                 perm(it, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -148,6 +171,8 @@ class SetupActivity : Activity() {
         root.addView(button("Tayyor", 0x00000000, 0xFF4FC3F7.toInt()) { finishSetup() },
             LinearLayout.LayoutParams(dp(420), dp(56)).apply { topMargin = dp(8) })
         setContentView(scroll)
+        // Eng birinchi so'rov — launcherni asosiy ekran qilish: tugma bosilishini kutmaydi
+        if (savedInstanceState == null && !isHome(this)) list.postDelayed({ if (!isFinishing && !auto) askHome(this) }, 700)
     }
 
     private fun button(t: String, bg: Int, fg: Int, click: () -> Unit) = Button(this).apply {
@@ -207,6 +232,12 @@ class SetupActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         render()
+        if (requestCode != REQ_HOME) return
+        val home = isHome(this)
+        Diag.log("Asosiy ekran so'rovi: natija=$resultCode, asosiy=$home")
+        // Ba'zi planshetlar so'rovni ko'rsatmasdan rad etadi — o'shanda sozlamalardagi tanlash oynasi ochiladi
+        if (!home && android.os.SystemClock.elapsedRealtime() - homeAskedAt < 900) openHomeSettings(this)
+        else if (home && intent.getBooleanExtra(EXTRA_HOME_ONLY, false)) finish()
     }
 
     override fun onResume() {
