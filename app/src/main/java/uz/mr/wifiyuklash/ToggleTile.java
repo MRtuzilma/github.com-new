@@ -42,7 +42,7 @@ public class ToggleTile extends TileService {
         boolean on = UploadService.running;
         t.setState(on ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         t.setLabel("WiFi Yuklash");
-        if (Build.VERSION.SDK_INT >= 29) t.setSubtitle(on ? "Yoqiq" : "O'chiq");
+        if (Build.VERSION.SDK_INT >= 29) t.setSubtitle(on ? "Yoqiq" : UploadService.watching ? "Kutmoqda" : "O'chiq");
         t.updateTile();
     }
 }

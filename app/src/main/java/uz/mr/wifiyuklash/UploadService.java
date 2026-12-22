@@ -10,10 +10,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.database.Cursor;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
@@ -35,17 +41,28 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Fonda ishlaydigan qabul qiluvchi: HTTP server (fayllar) + UDP (kompyuter telefonni topishi uchun). */
+/**
+ * Fon xizmati, ikki holatda ishlaydi:
+ *  - YOQIQ: HTTP server (fayllar) + UDP (kompyuter telefonni topishi uchun);
+ *  - KUTISH: server o'chiq, faqat Wi-Fi ulanishini kuzatadi va tanish Wi-Fi'da o'zi yoqiladi.
+ */
 public class UploadService extends Service {
-    public static final String ACTION_STOP = "uz.mr.wifiyuklash.STOP";
+    public static final String ACTION_ON = "uz.mr.wifiyuklash.ON";
+    public static final String ACTION_OFF = "uz.mr.wifiyuklash.OFF";
+    public static final String ACTION_TOGGLE = "uz.mr.wifiyuklash.TOGGLE";
+    public static final String ACTION_WATCH = "uz.mr.wifiyuklash.WATCH";
     private static final String CH = "wy_kanal";
+    private static final String CH_WAIT = "wy_kutish";
     private static final int NID = 7;
 
     // Ekranda ko'rsatish uchun holat
     public static volatile boolean running = false;
+    public static volatile boolean watching = false;
     public static volatile int received = 0;
     public static volatile String lastFile = null;
     public static volatile String current = null;   // hozir qabul qilinayotgan fayl
@@ -58,107 +75,210 @@ public class UploadService extends Service {
     private WifiManager.WifiLock wifiLock;
     private WifiManager.MulticastLock mlock;
     private long lastNotif = 0;
+    private final Set<Socket> active = ConcurrentHashMap.newKeySet();
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private ConnectivityManager.NetworkCallback netCb;
+    private volatile boolean wifiUp = false;
 
-    public static void start(Context c) {
-        Intent i = new Intent(c, UploadService.class);
+    private static void send(Context c, String action) {
+        Intent i = new Intent(c, UploadService.class).setAction(action);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
-
-    public static void stop(Context c) {
-        c.stopService(new Intent(c, UploadService.class));
+    public static void start(Context c) { send(c, ACTION_ON); }
+    public static void stop(Context c) { if (running || watching) send(c, ACTION_OFF); }
+    /** Sozlama yoki ruxsat o'zgarganda, hamda telefon qayta yonganda chaqiriladi. */
+    public static void sync(Context c) {
+        if (Store.autoReady(c) || watching) send(c, ACTION_WATCH);
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopSelf();
-            return START_NOT_STICKY;
+        String act = intent == null ? null : intent.getAction();
+        if (!goForeground()) { stopSelf(); return START_NOT_STICKY; }
+        if (ACTION_TOGGLE.equals(act)) act = running ? ACTION_OFF : ACTION_ON;
+        if (act == null) act = Store.wasOn(this) ? ACTION_ON : ACTION_WATCH;
+
+        if (ACTION_ON.equals(act)) {
+            if (Store.folder(this) != null) {
+                Store.setManualOff(this, null);
+                begin();
+            }
+        } else if (ACTION_OFF.equals(act)) {
+            Store.setManualOff(this, Store.ssid(this));
+            end();
         }
-        goForeground("Yoqilgan — kompyuterdan fayl kutilmoqda");
-        if (!running) begin();
-        return START_STICKY;
+        return settle() ? START_STICKY : START_NOT_STICKY;
     }
 
-    private void goForeground(String text) {
+    /** Holatga qarab: ishlashda davom etish, kutish yoki butunlay to'xtash. */
+    private boolean settle() {
+        boolean auto = Store.autoReady(this);
+        if (auto) watch(); else unwatch();
+        boolean stay = running || auto;
+        if (stay) goForeground(); else stopSelf();
+        changed();
+        return stay;
+    }
+
+    private boolean goForeground() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
-            NotificationChannel ch = new NotificationChannel(CH, "WiFi Yuklash", NotificationManager.IMPORTANCE_LOW);
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH_WAIT) == null) {
+            NotificationChannel ch = new NotificationChannel(CH, "Fayl qabul qilish", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
+            NotificationChannel w = new NotificationChannel(CH_WAIT, "Kutish rejimi", NotificationManager.IMPORTANCE_MIN);
+            w.setShowBadge(false);
+            nm.createNotificationChannel(w);
         }
-        Notification n = build(text);
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        else startForeground(NID, n);
+        try {
+            Notification n = build(running ? "Yoqiq — kompyuterdan fayl kutilmoqda" : "Tanish Wi‑Fi'ga ulanganda o'zi yoqiladi");
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(NID, n);
+            return true;
+        } catch (Exception e) { return false; }   // Android fonda ishga tushirishga ruxsat bermadi
     }
 
     private Notification build(String text) {
         int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), fl);
-        PendingIntent stop = PendingIntent.getService(this, 1,
-                new Intent(this, UploadService.class).setAction(ACTION_STOP), fl);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        String ip = Store.ip();
+        PendingIntent btn = PendingIntent.getService(this, running ? 1 : 2,
+                new Intent(this, UploadService.class).setAction(running ? ACTION_OFF : ACTION_ON), fl);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, running ? CH : CH_WAIT) : new Notification.Builder(this);
+        String ip = running ? Store.ip() : null;
         return b.setSmallIcon(R.drawable.ic_tile)
                 .setContentTitle("WiFi Yuklash" + (ip != null ? "  •  " + ip : ""))
                 .setContentText(text)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
                 .setContentIntent(open)
-                .addAction(new Notification.Action.Builder(null, "O'CHIRISH", stop).build())
+                .addAction(new Notification.Action.Builder(null, running ? "O'CHIRISH" : "YOQISH", btn).build())
                 .build();
     }
 
     private void notifyText(String text, boolean force) {
         long now = System.currentTimeMillis();
-        if (!force && now - lastNotif < 700) return;
+        if (!running || !force && now - lastNotif < 700) return;
         lastNotif = now;
         try {
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(NID, build(text));
         } catch (Exception ignored) {}
     }
 
+    // ---------------- Server: yoqish / o'chirish ----------------
     private void begin() {
+        if (running) return;
         running = true;
+        Store.setWasOn(this, true);
+        // Batareya tejalsin: uyg'oq tutuvchi qulflar faqat fayl kelayotganda olinadi
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wy:server");
-        wake.acquire();
         WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
         wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "wy:wifi");
-        wifiLock.acquire();
         mlock = wm.createMulticastLock("wy:udp");
         mlock.setReferenceCounted(false);
         mlock.acquire();
         pool = Executors.newCachedThreadPool();
         pool.execute(this::httpLoop);
         pool.execute(this::udpLoop);
-        refreshTile();
+        rememberWifi(0);
+    }
+
+    private void end() {
+        if (!running) return;
+        running = false;
+        Store.setWasOn(this, false);
+        current = null;
+        try { if (server != null) server.close(); } catch (Exception ignored) {}
+        try { if (udp != null) udp.close(); } catch (Exception ignored) {}
+        for (Socket s : active) try { s.close(); } catch (Exception ignored) {}
+        if (pool != null) pool.shutdown();
+        try { if (mlock != null && mlock.isHeld()) mlock.release(); } catch (Exception ignored) {}
     }
 
     @Override
     public void onDestroy() {
-        running = false;
-        current = null;
-        try { if (server != null) server.close(); } catch (Exception ignored) {}
-        try { if (udp != null) udp.close(); } catch (Exception ignored) {}
-        if (pool != null) pool.shutdownNow();
-        try { if (wake != null && wake.isHeld()) wake.release(); } catch (Exception ignored) {}
-        try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Exception ignored) {}
-        try { if (mlock != null && mlock.isHeld()) mlock.release(); } catch (Exception ignored) {}
+        boolean on = running;
+        end();
+        if (on) Store.setWasOn(this, true);   // tizim to'xtatdi — qayta tiklansa yana yoqilsin
+        unwatch();
+        h.removeCallbacksAndMessages(null);
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
-        refreshTile();
+        changed();
         super.onDestroy();
     }
 
-    private void refreshTile() {
+    /** Plitka va vidjetni yangilash. */
+    private void changed() {
         try { TileService.requestListeningState(this, new android.content.ComponentName(this, ToggleTile.class)); }
         catch (Exception ignored) {}
+        PowerWidget.refresh(this);
+    }
+
+    // ---------------- Wi-Fi'ni kuzatish ----------------
+    private void watch() {
+        if (netCb != null) return;
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        netCb = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) {
+                h.post(() -> { wifiUp = true; h.removeCallbacks(lost); h.postDelayed(() -> arrived(0), 700); });
+            }
+            @Override public void onLost(Network n) {
+                h.post(() -> { wifiUp = false; h.removeCallbacks(lost); h.postDelayed(lost, 10000); });
+            }
+        };
+        cm.registerNetworkCallback(new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), netCb);
+        watching = true;
+    }
+
+    private void unwatch() {
+        watching = false;
+        if (netCb == null) return;
+        try { ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); }
+        catch (Exception ignored) {}
+        netCb = null;
+    }
+
+    /** Wi-Fi ulandi: ilgari shu Wi-Fi'da ishlatilgan bo'lsa — yoqamiz. */
+    private void arrived(int attempt) {
+        if (!wifiUp || running || netCb == null) return;
+        String s = Store.ssid(this);
+        if (s == null) {
+            // Nom hali o'qilmadi (yoki telefonda "Joylashuv" o'chiq) — birozdan keyin yana urinamiz
+            if (attempt < 20) h.postDelayed(() -> arrived(attempt + 1), 3000);
+            return;
+        }
+        if (!Store.known(this).contains(s) || s.equals(Store.manualOff(this))) return;
+        begin();
+        settle();
+    }
+
+    /** Wi-Fi 10 soniyadan beri yo'q: kutish rejimiga o'tamiz. */
+    private final Runnable lost = () -> {
+        if (wifiUp) return;
+        Store.setManualOff(this, null);
+        if (running && onKnownWifi) { end(); settle(); }
+    };
+
+    private volatile boolean onKnownWifi = false;
+
+    /** Server yoqilgan Wi-Fi'ni eslab qolish. */
+    private void rememberWifi(int attempt) {
+        if (attempt == 0) onKnownWifi = false;
+        if (!running) return;
+        String s = Store.ssid(this);
+        if (s != null) { Store.remember(this, s); onKnownWifi = true; }
+        else if (attempt < 20) h.postDelayed(() -> { if (!onKnownWifi) rememberWifi(attempt + 1); }, 3000);
     }
 
     // ---------------- UDP: kompyuter "kim bor?" deb so'raydi ----------------
     private void udpLoop() {
         try {
-            udp = new DatagramSocket(null);
+            DatagramSocket udp = new DatagramSocket(null);
+            this.udp = udp;
             udp.setReuseAddress(true);
             udp.setBroadcast(true);
             udp.bind(new InetSocketAddress(Store.UDP_PORT));
@@ -179,8 +299,10 @@ public class UploadService extends Service {
 
     // ---------------- HTTP ----------------
     private void httpLoop() {
+        ServerSocket server = null;
         try {
             server = new ServerSocket();
+            this.server = server;
             server.setReuseAddress(true);
             server.bind(new InetSocketAddress(Store.HTTP_PORT));
             while (running) {
@@ -188,7 +310,7 @@ public class UploadService extends Service {
                 pool.execute(() -> handle(s));
             }
         } catch (Exception e) {
-            if (running) notifyText("Xato: port band (" + e.getMessage() + ")", true);
+            if (running && (server == null || !server.isClosed())) notifyText("Xato: port band (" + e.getMessage() + ")", true);
         }
     }
 
@@ -205,6 +327,9 @@ public class UploadService extends Service {
     }
 
     private void handle(Socket s) {
+        active.add(s);
+        PowerManager.WakeLock wl = wake;
+        try { wl.acquire(6 * 3600 * 1000L); } catch (Exception ignored) {}
         try (Socket sock = s) {
             sock.setSoTimeout(60000);
             sock.setReceiveBufferSize(512 * 1024);
@@ -240,18 +365,25 @@ public class UploadService extends Service {
                 String rel = param(query, "path");
                 long len = Long.parseLong(h.getOrDefault("content-length", "-1"));
                 if (rel == null || rel.isEmpty() || len < 0) { send(out, 400, "text/plain", "path yoki hajm yo'q"); return; }
+                WifiManager.WifiLock wf = wifiLock;
+                try { wf.acquire(); } catch (Exception ignored) {}
                 try {
                     String saved = save(rel, len, in);
                     send(out, 200, "text/plain; charset=utf-8", "OK " + saved);
                 } catch (Exception e) {
                     notifyText("Xato: " + e.getMessage(), true);
                     send(out, 500, "text/plain; charset=utf-8", "XATO: " + e.getMessage());
+                } finally {
+                    try { wf.release(); } catch (Exception ignored) {}
                 }
                 return;
             }
             send(out, 404, "text/plain", "topilmadi");
         } catch (Exception e) {
             current = null;
+        } finally {
+            active.remove(s);
+            try { wl.release(); } catch (Exception ignored) {}
         }
     }
 
@@ -290,12 +422,17 @@ public class UploadService extends Service {
         Uri dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
 
         String[] segs = rel.replace('\\', '/').split("/");
+        // Saralash: yakka fayllar turiga qarab papkaga (apk, mp3, mp4...). Butun papka yuborilsa tuzilishi saqlanadi.
+        if (segs.length == 1 && Store.sort(this)) segs = new String[]{Store.sortFolder(segs[0].trim()), segs[0]};
         StringBuilder shown = new StringBuilder();
         for (int i = 0; i < segs.length - 1; i++) {
             String d = clean(segs[i]);
             if (d.isEmpty()) continue;
-            Uri found = child(cr, tree, dir, d, true);
-            if (found == null) found = DocumentsContract.createDocument(cr, dir, Document.MIME_TYPE_DIR, d);
+            Uri found;
+            synchronized (UploadService.class) {
+                found = child(cr, tree, dir, d, true);
+                if (found == null) found = DocumentsContract.createDocument(cr, dir, Document.MIME_TYPE_DIR, d);
+            }
             if (found == null) throw new IOException("Papka yaratilmadi: " + d);
             dir = found;
             shown.append(d).append('/');
@@ -346,7 +483,7 @@ public class UploadService extends Service {
                 Document.COLUMN_MIME_TYPE}, null, null, null)) {
             if (c == null) return null;
             while (c.moveToNext()) {
-                if (!name.equals(c.getString(1))) continue;
+                if (!name.equalsIgnoreCase(c.getString(1))) continue;
                 boolean isDir = Document.MIME_TYPE_DIR.equals(c.getString(2));
                 if (wantDir && !isDir) continue;
                 return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0));

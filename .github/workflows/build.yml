@@ -2,6 +2,7 @@ name: WiFi Yuklash APK
 
 on:
   push:
+    paths: [RELEASE]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +32,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "wifi-yuklash-1.0.${{ github.run_number }}" WiFiYuklash.apk windows/WiFiYuklash.exe \
-            --target "${{ github.sha }}" --title "WiFi Yuklash 1.0.${{ github.run_number }}" \
+          gh release create "wifi-yuklash-2.0.${{ github.run_number }}" WiFiYuklash.apk windows/WiFiYuklash.exe \
+            --target "${{ github.sha }}" --title "WiFi Yuklash 2.0.${{ github.run_number }}" \
             --notes "Telefonga: WiFiYuklash.apk • Kompyuterga: WiFiYuklash.exe" --latest=false

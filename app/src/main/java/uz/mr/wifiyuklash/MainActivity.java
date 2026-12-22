@@ -1,6 +1,9 @@
 package uz.mr.wifiyuklash;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -13,13 +16,17 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -29,7 +36,10 @@ public class MainActivity extends Activity {
     private static final int GREEN = 0xFF2BB673;
     private static final int GREY = 0xFF7A8594;
 
-    private TextView power, powerLabel, addr, folder, stats, hint;
+    private static final int PERM_FINE = 21, PERM_BG = 22;
+    private ImageView power;
+    private Switch swAuto, swSort;
+    private TextView autoInfo, sortInfo, powerLabel, addr, folder, stats, hint;
     private FrameLayout powerBox;
     private boolean startAfterPick = false;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -53,25 +63,28 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(22), dp(28), dp(22), dp(28));
+        col.setPadding(dp(20), dp(22), dp(20), dp(24));
         sv.addView(col);
 
         TextView title = text("WiFi Yuklash", 28, 0xFF1E88E5, true);
         col.addView(title);
         TextView sub = text("Kompyuterdan telefonga fayl qabul qilish", 15, GREY, false);
-        sub.setPadding(0, dp(4), 0, dp(26));
+        sub.setPadding(0, dp(2), 0, dp(18));
         col.addView(sub);
 
         // --- Katta YOQISH / O'CHIRISH tugmasi ---
         powerBox = new FrameLayout(this);
-        int size = dp(210);
+        int size = dp(164);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(size, size);
         powerBox.setLayoutParams(plp);
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setGravity(Gravity.CENTER);
-        power = text("⏻", 64, GREY, true);
-        powerLabel = text("O'CHIQ", 20, GREY, true);
+        power = new ImageView(this);
+        power.setImageResource(R.drawable.ic_power);
+        power.setLayoutParams(new LinearLayout.LayoutParams(dp(58), dp(58)));
+        powerLabel = text("O'CHIQ", 17, GREY, true);
+        powerLabel.setPadding(0, dp(6), 0, 0);
         inner.addView(power);
         inner.addView(powerLabel);
         powerBox.addView(inner, new FrameLayout.LayoutParams(-1, -1));
@@ -85,7 +98,7 @@ public class MainActivity extends Activity {
         col.addView(powerBox);
 
         hint = text("", 14, GREY, false);
-        hint.setPadding(0, dp(14), 0, dp(20));
+        hint.setPadding(0, dp(10), 0, dp(16));
         col.addView(hint);
 
         // --- Ma'lumot kartasi ---
@@ -109,30 +122,143 @@ public class MainActivity extends Activity {
         stats.setGravity(Gravity.START);
         card.addView(stats);
 
-        col.addView(space(22));
-        TextView pick = text("📁  Papkani tanlash", 18, 0xFF1E88E5, true);
-        pick.setPadding(dp(16), dp(16), dp(16), dp(16));
-        pick.setBackground(neu(false, false, 18));
-        pick.setClickable(true);
-        pick.setOnTouchListener((v, e) -> {
-            if (e.getAction() == MotionEvent.ACTION_DOWN) v.setBackground(neu(true, false, 18));
-            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL)
-                v.setBackground(neu(false, false, 18));
-            return false;
+        // --- Sozlamalar kartasi ---
+        col.addView(space(16));
+        LinearLayout set = new LinearLayout(this);
+        set.setOrientation(LinearLayout.VERTICAL);
+        set.setPadding(dp(20), dp(14), dp(20), dp(16));
+        set.setBackground(neu(false, false, 22));
+        col.addView(set, new LinearLayout.LayoutParams(-1, -2));
+
+        swAuto = sw("Tanish Wi‑Fi'da o'zi yoqilsin", Store.auto(this));
+        set.addView(swAuto, new LinearLayout.LayoutParams(-1, -2));
+        autoInfo = label("");
+        autoInfo.setPadding(0, dp(2), 0, dp(12));
+        autoInfo.setOnClickListener(v -> autoInfoClick());
+        set.addView(autoInfo, new LinearLayout.LayoutParams(-1, -2));
+        swAuto.setOnCheckedChangeListener((v, on) -> {
+            Store.setAuto(this, on);
+            if (on && !Store.canReadSsid(this)) askAuto(); else UploadService.sync(this);
+            h.postDelayed(this::refresh, 300);
         });
-        pick.setOnClickListener(v -> { startAfterPick = false; pickFolder(); });
+
+        swSort = sw("Fayllarni turiga qarab saralash", Store.sort(this));
+        set.addView(swSort, new LinearLayout.LayoutParams(-1, -2));
+        sortInfo = label("apk → «apk» papkaga, mp3 → «mp3» papkaga, mp4 → «mp4» papkaga va hokazo");
+        sortInfo.setPadding(0, dp(2), 0, 0);
+        set.addView(sortInfo);
+        swSort.setOnCheckedChangeListener((v, on) -> Store.setSort(this, on));
+
+        col.addView(space(16));
+        TextView pick = text("Papkani tanlash", 17, 0xFF1E88E5, true);
+        button(pick, () -> { startAfterPick = false; pickFolder(); });
         col.addView(pick, new LinearLayout.LayoutParams(-1, -2));
 
-        col.addView(space(22));
-        TextView help = text("Tezkor yoqish: ekran tepasidan pastga suring → ✏️ (tahrirlash) → «WiFi Yuklash» plitkasini "
-                + "panelga qo'shing. Keyin bitta bosishda yoqiladi/o'chadi.\n\n"
-                + "Telefon va kompyuter bitta Wi‑Fi tarmog'ida bo'lishi kerak. Kompyuterda «WiFi Yuklash» dasturini "
+        if (Build.VERSION.SDK_INT >= 26 && getSystemService(AppWidgetManager.class).isRequestPinAppWidgetSupported()) {
+            col.addView(space(12));
+            TextView wid = text("Vidjetni bosh ekranga qo'yish", 17, 0xFF1E88E5, true);
+            button(wid, () -> getSystemService(AppWidgetManager.class)
+                    .requestPinAppWidget(new ComponentName(this, PowerWidget.class), null, null));
+            col.addView(wid, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        col.addView(space(18));
+        TextView help = text("Telefon va kompyuter bitta Wi‑Fi'da bo'lishi kerak. Kompyuterda «WiFi Yuklash» dasturini "
                 + "oching — telefon o'zi topiladi.", 13, GREY, false);
         help.setGravity(Gravity.START);
         col.addView(help);
 
         setContentView(sv);
         if (Store.folder(this) == null) hint.setText("Avval fayllar tushadigan papkani tanlang");
+    }
+
+    private Switch sw(String t, boolean on) {
+        Switch w = new Switch(this);
+        w.setText(t);
+        w.setTextSize(16);
+        w.setTextColor(0xFF263238);
+        w.setTypeface(Typeface.DEFAULT_BOLD);
+        w.setChecked(on);
+        w.setMinHeight(dp(40));
+        return w;
+    }
+
+    private void button(TextView t, Runnable act) {
+        t.setPadding(dp(14), dp(14), dp(14), dp(14));
+        t.setBackground(neu(false, false, 18));
+        t.setClickable(true);
+        t.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) v.setBackground(neu(true, false, 18));
+            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL)
+                v.setBackground(neu(false, false, 18));
+            return false;
+        });
+        t.setOnClickListener(v -> act.run());
+    }
+
+    // ---------------- Avtomatik yoqilish: ruxsatlar ----------------
+    private void askAuto() {
+        if (checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED) {
+            new AlertDialog.Builder(this).setTitle("Joylashuv ruxsati kerak")
+                    .setMessage("Ilova qaysi Wi‑Fi'ga ulanganini bilishi uchun Android «Joylashuv» ruxsatini talab qiladi. "
+                            + "Joylashuvingiz saqlanmaydi va hech qayerga yuborilmaydi.\n\nKeyingi oynada «Aniq» (Точное) joylashuvni qoldirib, ruxsat bering.")
+                    .setPositiveButton("Davom etish", (d, w) -> requestPermissions(new String[]{
+                            "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"}, PERM_FINE))
+                    .setNegativeButton("Keyinroq", null).show();
+        } else if (!Store.canReadSsid(this)) {
+            new AlertDialog.Builder(this).setTitle("Yana bitta qadam")
+                    .setMessage("Ilova yopiq turganda ham o'zi yoqilishi uchun keyingi oynada «Har doim ruxsat berish» "
+                            + "(Разрешить в любом режиме) ni tanlang va orqaga qayting.")
+                    .setPositiveButton("Davom etish", (d, w) -> requestPermissions(new String[]{
+                            "android.permission.ACCESS_BACKGROUND_LOCATION"}, PERM_BG))
+                    .setNegativeButton("Keyinroq", null).show();
+        } else {
+            UploadService.sync(this);
+            askBattery();
+        }
+    }
+
+    /** Telefon fondagi ilovani o'ldirib qo'ymasligi uchun. */
+    private void askBattery() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == PERM_FINE) {
+            if (checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED) askAuto();
+        } else if (code == PERM_BG && Store.canReadSsid(this)) {
+            if (UploadService.running) UploadService.start(this);
+            askAuto();
+        }
+        refresh();
+    }
+
+    private void autoInfoClick() {
+        if (!Store.auto(this)) return;
+        if (!Store.canReadSsid(this)) {
+            // Ruxsat ikki marta rad etilgan bo'lsa tizim oynasi chiqmaydi — sozlamalarni ochamiz
+            if (denied()) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+            else askAuto();
+            return;
+        }
+        if (!Store.locationOn(this)) { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); return; }
+        String[] names = Store.known(this).toArray(new String[0]);
+        if (names.length == 0) return;
+        new AlertDialog.Builder(this).setTitle("Unutish uchun Wi‑Fi'ni tanlang")
+                .setItems(names, (d, i) -> { Store.forget(this, names[i]); refresh(); })
+                .setNegativeButton("Yopish", null).show();
+    }
+
+    private boolean denied() {
+        return getPreferences(MODE_PRIVATE).getBoolean("asked", false)
+                && checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED
+                && !shouldShowRequestPermissionRationale("android.permission.ACCESS_FINE_LOCATION");
     }
 
     private View space(int h) { View v = new View(this); v.setLayoutParams(new LinearLayout.LayoutParams(1, dp(h))); return v; }
@@ -177,6 +303,15 @@ public class MainActivity extends Activity {
         return ld;
     }
 
+    private void turnOn() {
+        UploadService.start(this);
+        // Birinchi yoqishda avtomatik rejim uchun ruxsat so'raymiz (bir marta)
+        if (Store.auto(this) && !Store.canReadSsid(this) && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply();
+            askAuto();
+        }
+    }
+
     private void toggle() {
         if (UploadService.running) {
             UploadService.stop(this);
@@ -187,7 +322,7 @@ public class MainActivity extends Activity {
                 pickFolder();
                 return;
             }
-            UploadService.start(this);
+            turnOn();
         }
         h.postDelayed(this::refresh, 300);
     }
@@ -210,25 +345,31 @@ public class MainActivity extends Activity {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (Exception ignored) {}
         Store.setFolder(this, u);
-        if (startAfterPick && !UploadService.running) UploadService.start(this);
+        PowerWidget.refresh(this);
+        if (startAfterPick && !UploadService.running) turnOn(); else UploadService.sync(this);
         startAfterPick = false;
         refresh();
     }
 
-    @Override protected void onResume() { super.onResume(); h.post(tick); }
+    @Override protected void onResume() {
+        super.onResume();
+        h.post(tick);
+        if (!UploadService.running && !UploadService.watching) UploadService.sync(this);
+    }
     @Override protected void onPause() { super.onPause(); h.removeCallbacks(tick); }
 
     private void refresh() {
         boolean on = UploadService.running;
         powerBox.setBackground(neu(on, on, 999));
-        power.setTextColor(on ? GREEN : GREY);
+        power.setColorFilter(on ? GREEN : GREY);
         powerLabel.setTextColor(on ? GREEN : GREY);
-        powerLabel.setText(on ? "YOQIQ" : "O'CHIQ");
+        powerLabel.setText(on ? "YOQIQ" : UploadService.watching ? "KUTMOQDA" : "O'CHIQ");
         String ip = Store.ip();
         addr.setText(ip == null ? "Wi‑Fi ulanmagan" : ip + ":" + Store.HTTP_PORT);
         folder.setText(Store.folderName(this));
         if (Store.folder(this) == null) hint.setText("Avval fayllar tushadigan papkani tanlang");
-        else hint.setText(on ? "Kompyuterdan fayl kutilmoqda…  (o'chirish uchun bosing)" : "Yoqish uchun bosing");
+        else hint.setText(on ? "Kompyuterdan fayl kutilmoqda…  (o'chirish uchun bosing)" : UploadService.watching ? "Tanish Wi‑Fi'da o'zi yoqiladi.  Hozir yoqish uchun bosing" : "Yoqish uchun bosing");
+        refreshAuto();
         StringBuilder s = new StringBuilder();
         if (UploadService.current != null) s.append("⬇ Qabul qilinmoqda: ").append(UploadService.current)
                 .append("  ").append(UploadService.currentPct).append("%\n");
@@ -236,5 +377,19 @@ public class MainActivity extends Activity {
                 .append(UploadService.lastFile);
         stats.setText(s.length() == 0 ? (on ? "Hozircha fayl kelmadi" : "") : s.toString());
         stats.setVisibility(stats.getText().length() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void refreshAuto() {
+        String t; int c = GREY;
+        if (!Store.auto(this)) t = "O'chirilgan";
+        else if (!Store.canReadSsid(this)) { t = "Ruxsat kerak — shu yerni bosing"; c = 0xFFD9822B; }
+        else if (!Store.locationOn(this)) { t = "Telefonda «Joylashuv» (GPS) o'chiq — yoqish uchun bosing"; c = 0xFFD9822B; }
+        else {
+            java.util.Set<String> k = Store.known(this);
+            t = k.isEmpty() ? "Wi‑Fi'ga ulanib bir marta yoqing — shu Wi‑Fi eslab qolinadi"
+                    : "Eslab qolingan: " + android.text.TextUtils.join(", ", new java.util.TreeSet<>(k));
+        }
+        autoInfo.setText(t);
+        autoInfo.setTextColor(c);
     }
 }
