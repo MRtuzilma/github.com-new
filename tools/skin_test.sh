@@ -15,6 +15,7 @@ adb emu geo fix 69.2401 41.2995 || true
 adb shell am start -n $PKG/.MainActivity; sleep 14
 # Birinchi ochilish: asosiy ekran so'rovi o'zi chiqishi kerak
 adb exec-out screencap -p > $OUT/h1_sorov.png
+adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | grep -o 'text="[^"]\+"' | head -12 | sed "s/^/SOROV MATNI: /"
 echo "ASOSIY EKRAN (oldin): $(adb shell cmd role holders android.app.role.HOME 2>/dev/null; adb shell cmd package resolve-activity -c android.intent.category.HOME -a android.intent.action.MAIN | grep -m1 packageName)"
 adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | sed 's/^/OLDINGI OYNA: /'
 taptext() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1; P=$(python3 - "$1" <<'PY'
@@ -107,7 +108,7 @@ adb shell svc wifi disable; adb shell svc data disable
 waitdiag "AvtoVideo papkasidan qo'yilmoqda" "TARMOQ YO'Q -> AvtoVideo"
 sleep 4
 # Boshqa ilova ochilganda AvtoVideo ovozi davom etishi kerak
-audio() { adb shell dumpsys audio | grep "AudioPlaybackConfiguration" | grep "state:started" | grep -c "u/pid:$(adb shell dumpsys package $PKG | grep -m1 -o 'userId=[0-9]*' | cut -d= -f2)/" | sed "s/^/OVOZ CHALINYAPTI ($1): /"; }
+audio() { adb shell dumpsys audio | grep "AudioPlaybackConfiguration" | grep "state:started" | grep -c "u/pid:$(adb shell dumpsys package $PKG | grep -m1 -o 'userId=[0-9]*' | cut -d= -f2)/" | sed "s/^/CHALINYAPTI ($1): /"; }
 audio "launcherda"
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 8
 audio "boshqa ilova, 8 s"; sleep 25; audio "boshqa ilova, 33 s - keyingi faylga o'tgan"

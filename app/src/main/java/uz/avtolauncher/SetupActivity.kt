@@ -32,6 +32,13 @@ class SetupActivity : Activity() {
 
     companion object {
         fun isHome(c: Context): Boolean {
+            // Android 10+: tizimdan aniq so'raymiz. resolveActivity bu yerda yaramaydi — Android 11+ boshqa
+            // launcherlarni ilovadan yashiradi va u doim "asosiy ekran — biz" deb javob beradi
+            if (Build.VERSION.SDK_INT >= 29) try {
+                val rm = c.getSystemService(android.app.role.RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME))
+                    return rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+            } catch (e: Exception) { }
             val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             val r = c.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)
             return r?.activityInfo?.packageName == c.packageName
