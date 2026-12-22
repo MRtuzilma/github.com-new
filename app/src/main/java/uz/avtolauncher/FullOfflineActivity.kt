@@ -142,6 +142,7 @@ class FullOfflineActivity : Activity() {
         super.onStop()
         if (!closed && ::player.isInitialized) {
             closed = true
+            Diag.log("AvtoVideo to'liq ekran: boshqa ilova ochildi — ovoz fonga o'tadi (davom=${player.wantPlay})")
             report(away = true)
             finish()
         }
