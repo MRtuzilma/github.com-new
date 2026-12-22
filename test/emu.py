@@ -37,11 +37,24 @@ subprocess.run(['adb','forward','tcp:18765','tcp:8765'])
 sh('mkdir -p /sdcard/Kompyuter'); sh('settings put secure location_mode 3')
 sh(f'pm grant {P} android.permission.POST_NOTIFICATIONS')
 sh(f'am start -n {P}/.MainActivity'); time.sleep(5); shot('ochildi')
-tap("O'CHIQ"); time.sleep(3); shot('picker')
+# 1) papka tanlanmagan: ilova o'zi yaratadi
+tap("O'CHIQ"); tap('(?i)keyinroq'); shot('yoqildi1')
+check('papkasiz yoqildi', wait(True,15)); print(info(), put('Bir.mp3',b'1'), put('Bir.mp3',b'2'), put('Jild/a.txt',b'3'))
+ls=sh('cd "/sdcard/Download/WiFi Yuklash" && find . -type f | sort'); print(ls)
+check("o'zi papka yaratdi", sorted(ls.split())==sorted('./Jild/a.txt ./mp3/Bir (1).mp3 ./mp3/Bir.mp3'.split()))
+# sekin yuklash paytida ekran
+import threading,socket
+def slow():
+    s=socket.create_connection(('127.0.0.1',18765)); s.sendall(b'PUT /upload?left=7&path=Katta%20klip.mp4 HTTP/1.1\r\nContent-Length: 40000000\r\n\r\n')
+    for i in range(40): s.sendall(bytes(1000000)); time.sleep(.4)
+    print('slow',s.recv(100))
+th=threading.Thread(target=slow); th.start(); time.sleep(6); shot('jarayon'); check('foiz korinadi', any(re.fullmatch(r'.*navbatda 7 ta',e.get('text','')) for e in nodes())); th.join()
+# 2) papka tanlash
+sh('input swipe 500 1700 500 500'); time.sleep(1); shot('pastki0'); tap('Papkani tanlash'); time.sleep(3); shot('picker')
 if not tap('^Kompyuter$',4,False):
     tap('Show roots',3,False); shot('roots'); tap('sdk_|Android SDK|AOSP',3,False); time.sleep(1); tap('^Kompyuter$')
 tap('USE THIS FOLDER'); tap('^ALLOW$|^Allow$'); time.sleep(2); shot('ruxsat1')
-tap('(?i)davom etish'); shot('ruxsat2'); tap('(?i)while using'); tap('(?i)davom etish'); shot('ruxsat3'); tap('(?i)allow all the time')
+tap('Ruxsat kerak'); tap('(?i)davom etish'); shot('ruxsat2'); tap('(?i)while using'); tap('(?i)davom etish'); shot('ruxsat3'); tap('(?i)allow all the time')
 sh('input keyevent 4'); time.sleep(2); shot('batareya'); tap('^(?i:allow)$',5,False); time.sleep(4); shot('yoqiq')
 check('server yoqildi', wait(True,15)); print(info())
 big=os.urandom(60_000_000)

@@ -29,7 +29,7 @@ public class PowerWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.w_txt, on ? "Yoqiq" : UploadService.watching ? "Kutmoqda" : "O'chiq");
         int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pi;
-        if (Store.folder(c) == null) {
+        if (Store.needsStorage(c)) {
             pi = PendingIntent.getActivity(c, 5, new Intent(c, MainActivity.class), fl);
         } else {
             Intent i = new Intent(c, UploadService.class).setAction(UploadService.ACTION_TOGGLE);

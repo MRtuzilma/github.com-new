@@ -19,7 +19,11 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
+    <!-- Android 10 va eskilarida standart papkaga yozish uchun -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+
     <application
+        android:requestLegacyExternalStorage="true"
         android:label="WiFi Yuklash"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"

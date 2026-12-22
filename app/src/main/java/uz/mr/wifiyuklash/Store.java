@@ -9,8 +9,10 @@ import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.Environment;
 import android.provider.DocumentsContract;
 
+import java.io.File;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -23,6 +25,19 @@ import java.util.Set;
 public final class Store {
     public static final int HTTP_PORT = 8765;
     public static final int UDP_PORT = 8766;
+
+    /** Papka tanlanmagan bo'lsa ilova o'zi yaratadigan papka (Download ichida). */
+    public static final String DEFAULT = "WiFi Yuklash";
+
+    public static File defaultDir() {
+        return new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), DEFAULT);
+    }
+
+    /** Android 10 va eskilarida standart papkaga yozish uchun xotira ruxsati kerak. */
+    public static boolean needsStorage(Context c) {
+        return folder(c) == null && Build.VERSION.SDK_INT <= 29
+                && c.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED;
+    }
 
     private Store() {}
 
@@ -43,8 +58,8 @@ public final class Store {
     public static boolean auto(Context c) { return p(c).getBoolean("auto", true); }
     public static void setAuto(Context c, boolean v) { p(c).edit().putBoolean("auto", v).apply(); }
 
-    /** Avtomatik yoqilish haqiqatan ishlay oladimi (yoqilgan + ruxsat bor + papka tanlangan)? */
-    public static boolean autoReady(Context c) { return auto(c) && canReadSsid(c) && folder(c) != null; }
+    /** Avtomatik yoqilish haqiqatan ishlay oladimi (yoqilgan + ruxsat bor)? */
+    public static boolean autoReady(Context c) { return auto(c) && canReadSsid(c); }
 
     /** Android Wi-Fi nomini faqat "joylashuv" ruxsati bilan beradi; fonda esa "har doim" ruxsati kerak. */
     public static boolean canReadSsid(Context c) {
@@ -108,7 +123,7 @@ public final class Store {
     /** "primary:Download/Kompyuter" -> "Download/Kompyuter" */
     public static String folderName(Context c) {
         Uri u = folder(c);
-        if (u == null) return "Tanlanmagan";
+        if (u == null) return "Download/" + DEFAULT;
         try {
             String id = DocumentsContract.getTreeDocumentId(u);
             int i = id.indexOf(':');

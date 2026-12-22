@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -28,6 +29,8 @@ import android.webkit.MimeTypeMap;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -38,7 +41,9 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -64,9 +69,39 @@ public class UploadService extends Service {
     public static volatile boolean running = false;
     public static volatile boolean watching = false;
     public static volatile int received = 0;
-    public static volatile String lastFile = null;
-    public static volatile String current = null;   // hozir qabul qilinayotgan fayl
-    public static volatile int currentPct = 0;
+    public static volatile int waiting = 0;         // kompyuterda navbatda turgan fayllar
+
+    /** Bitta faylning o'tishi — ilova ekranidagi ro'yxat uchun. */
+    public static final class Xfer {
+        public static final int ACTIVE = 0, OK = 1, FAIL = 2;
+        public final String name, folder;
+        public final long size;
+        public volatile long done;
+        public volatile int state = ACTIVE;
+        Xfer(String name, String folder, long size) { this.name = name; this.folder = folder; this.size = size; }
+        public int pct() { return state == OK ? 100 : size <= 0 ? 0 : (int) Math.min(99, done * 100 / size); }
+    }
+
+    private static final ArrayList<Xfer> LOG = new ArrayList<>();   // eng yangisi boshida
+
+    public static List<Xfer> transfers() { synchronized (LOG) { return new ArrayList<>(LOG); } }
+    public static boolean busy() {
+        synchronized (LOG) { for (Xfer x : LOG) if (x.state == Xfer.ACTIVE) return true; }
+        return false;
+    }
+    public static void clearLog() {
+        synchronized (LOG) { for (int i = LOG.size() - 1; i >= 0; i--) if (LOG.get(i).state != Xfer.ACTIVE) LOG.remove(i); }
+    }
+    private static void track(Xfer x) {
+        synchronized (LOG) {
+            for (int i = LOG.size() - 1; i >= 0; i--) {   // qayta urinishda eski "uzildi" qatori o'rniga yangisi
+                Xfer o = LOG.get(i);
+                if (o.state == Xfer.FAIL && o.name.equals(x.name) && o.folder.equals(x.folder)) LOG.remove(i);
+            }
+            LOG.add(0, x);
+            while (LOG.size() > 300) LOG.remove(LOG.size() - 1);
+        }
+    }
 
     private ServerSocket server;
     private DatagramSocket udp;
@@ -79,6 +114,7 @@ public class UploadService extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private ConnectivityManager.NetworkCallback netCb;
     private volatile boolean wifiUp = false;
+    private volatile boolean onKnownWifi = false;
 
     private static void send(Context c, String action) {
         Intent i = new Intent(c, UploadService.class).setAction(action);
@@ -101,10 +137,8 @@ public class UploadService extends Service {
         if (act == null) act = Store.wasOn(this) ? ACTION_ON : ACTION_WATCH;
 
         if (ACTION_ON.equals(act)) {
-            if (Store.folder(this) != null) {
-                Store.setManualOff(this, null);
-                begin();
-            }
+            Store.setManualOff(this, null);
+            begin();
         } else if (ACTION_OFF.equals(act)) {
             Store.setManualOff(this, Store.ssid(this));
             end();
@@ -190,7 +224,6 @@ public class UploadService extends Service {
         if (!running) return;
         running = false;
         Store.setWasOn(this, false);
-        current = null;
         try { if (server != null) server.close(); } catch (Exception ignored) {}
         try { if (udp != null) udp.close(); } catch (Exception ignored) {}
         for (Socket s : active) try { s.close(); } catch (Exception ignored) {}
@@ -262,8 +295,6 @@ public class UploadService extends Service {
         Store.setManualOff(this, null);
         if (running && onKnownWifi) { end(); settle(); }
     };
-
-    private volatile boolean onKnownWifi = false;
 
     /** Server yoqilgan Wi-Fi'ni eslab qolish. */
     private void rememberWifi(int attempt) {
@@ -365,6 +396,8 @@ public class UploadService extends Service {
                 String rel = param(query, "path");
                 long len = Long.parseLong(h.getOrDefault("content-length", "-1"));
                 if (rel == null || rel.isEmpty() || len < 0) { send(out, 400, "text/plain", "path yoki hajm yo'q"); return; }
+                String left = param(query, "left");
+                try { waiting = left == null ? 0 : Integer.parseInt(left); } catch (NumberFormatException e) { waiting = 0; }
                 WifiManager.WifiLock wf = wifiLock;
                 try { wf.acquire(); } catch (Exception ignored) {}
                 try {
@@ -379,8 +412,7 @@ public class UploadService extends Service {
                 return;
             }
             send(out, 404, "text/plain", "topilmadi");
-        } catch (Exception e) {
-            current = null;
+        } catch (Exception ignored) {
         } finally {
             active.remove(s);
             try { wl.release(); } catch (Exception ignored) {}
@@ -416,18 +448,33 @@ public class UploadService extends Service {
     }
 
     private String save(String rel, long len, InputStream in) throws Exception {
-        Uri tree = Store.folder(this);
-        if (tree == null) throw new IOException("Papka tanlanmagan");
-        ContentResolver cr = getContentResolver();
-        Uri dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-
         String[] segs = rel.replace('\\', '/').split("/");
         // Saralash: yakka fayllar turiga qarab papkaga (apk, mp3, mp4...). Butun papka yuborilsa tuzilishi saqlanadi.
         if (segs.length == 1 && Store.sort(this)) segs = new String[]{Store.sortFolder(segs[0].trim()), segs[0]};
-        StringBuilder shown = new StringBuilder();
-        for (int i = 0; i < segs.length - 1; i++) {
-            String d = clean(segs[i]);
-            if (d.isEmpty()) continue;
+        List<String> dirs = new ArrayList<>();
+        for (int i = 0; i < segs.length - 1; i++) { String d = clean(segs[i]); if (!d.isEmpty()) dirs.add(d); }
+        String name = clean(segs[segs.length - 1]);
+        if (name.isEmpty()) name = "fayl";
+
+        Xfer x = new Xfer(name, android.text.TextUtils.join("/", dirs), len);
+        track(x);
+        Uri tree = Store.folder(this);
+        try {
+            String saved = tree != null ? saveToTree(tree, dirs, name, in, x) : saveToDefault(dirs, name, in, x);
+            x.state = Xfer.OK;
+            received++;
+            notifyText("Qabul qilindi: " + saved + "  (jami " + received + " ta)", true);
+            return dirs.isEmpty() ? saved : x.folder + "/" + saved;
+        } finally {
+            if (x.state != Xfer.OK) x.state = Xfer.FAIL;
+        }
+    }
+
+    /** Foydalanuvchi tanlagan papkaga. */
+    private String saveToTree(Uri tree, List<String> dirs, String name, InputStream in, Xfer x) throws Exception {
+        ContentResolver cr = getContentResolver();
+        Uri dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        for (String d : dirs) {
             Uri found;
             synchronized (UploadService.class) {
                 found = child(cr, tree, dir, d, true);
@@ -435,45 +482,58 @@ public class UploadService extends Service {
             }
             if (found == null) throw new IOException("Papka yaratilmadi: " + d);
             dir = found;
-            shown.append(d).append('/');
         }
-        String name = clean(segs[segs.length - 1]);
-        if (name.isEmpty()) name = "fayl";
         name = unique(cr, tree, dir, name);
-        String ext = MimeTypeMap.getFileExtensionFromUrl(Uri.encode(name));
         int dot = name.lastIndexOf('.');
-        if ((ext == null || ext.isEmpty()) && dot > 0) ext = name.substring(dot + 1);
-        String mime = ext == null ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase(Locale.ROOT));
-        if (mime == null) mime = "application/octet-stream";
-
-        Uri file = DocumentsContract.createDocument(cr, dir, mime, name);
+        String mime = dot < 0 ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(Locale.ROOT));
+        Uri file = DocumentsContract.createDocument(cr, dir, mime == null ? "application/octet-stream" : mime, name);
         if (file == null) throw new IOException("Fayl yaratilmadi");
-        current = name;
-        currentPct = 0;
-        long done = 0;
-        boolean ok = false;
         try (OutputStream os = cr.openOutputStream(file, "w")) {
-            byte[] buf = new byte[256 * 1024];
-            while (done < len) {
-                int r = in.read(buf, 0, (int) Math.min(buf.length, len - done));
-                if (r < 0) throw new IOException("Uzilib qoldi");
-                os.write(buf, 0, r);
-                done += r;
-                int pct = len == 0 ? 100 : (int) (done * 100 / len);
-                if (pct != currentPct) {
-                    currentPct = pct;
-                    notifyText("Qabul qilinmoqda: " + name + "  " + pct + "%", false);
-                }
-            }
-            ok = true;
-        } finally {
-            current = null;
-            if (!ok) { try { DocumentsContract.deleteDocument(cr, file); } catch (Exception ignored) {} }
+            copy(in, os, x);
+        } catch (Exception e) {
+            try { DocumentsContract.deleteDocument(cr, file); } catch (Exception ignored) {}
+            throw e;
         }
-        received++;
-        lastFile = shown + name;
-        notifyText("Qabul qilindi: " + name + "  (jami " + received + " ta)", true);
-        return shown + name;
+        return name;
+    }
+
+    /** Papka tanlanmagan: Download/WiFi Yuklash papkasini o'zimiz yaratamiz. */
+    private String saveToDefault(List<String> dirs, String name, InputStream in, Xfer x) throws Exception {
+        if (Store.needsStorage(this)) throw new IOException("Telefonda ilovani ochib, xotira ruxsatini bering");
+        File dir = Store.defaultDir();
+        for (String d : dirs) dir = new File(dir, d);
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IOException("Papka yaratilmadi: " + dir.getName());
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name, ext = dot > 0 ? name.substring(dot) : "";
+        File f = new File(dir, name);
+        for (int i = 1; ; i++) {
+            try { if (f.createNewFile()) break; }
+            catch (IOException e) { if (i > 200) throw e; }
+            f = new File(dir, base + " (" + i + ")" + ext);
+        }
+        try (OutputStream os = new FileOutputStream(f)) {
+            copy(in, os, x);
+        } catch (Exception e) {
+            f.delete();
+            throw e;
+        }
+        MediaScannerConnection.scanFile(this, new String[]{f.getPath()}, null, null);   // musiqa/galereyada ko'rinsin
+        return f.getName();
+    }
+
+    private void copy(InputStream in, OutputStream os, Xfer x) throws IOException {
+        byte[] buf = new byte[256 * 1024];
+        int shown = -1;
+        while (x.done < x.size) {
+            int n = in.read(buf, 0, (int) Math.min(buf.length, x.size - x.done));
+            if (n < 0) throw new IOException("Uzilib qoldi");
+            os.write(buf, 0, n);
+            x.done += n;
+            if (x.pct() != shown) {
+                shown = x.pct();
+                notifyText("Qabul qilinmoqda: " + x.name + "  " + shown + "%", false);
+            }
+        }
     }
 
     /** Papka ichidan nomi bo'yicha qidirish. */

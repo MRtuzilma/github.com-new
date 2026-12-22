@@ -36,15 +36,20 @@ public class MainActivity extends Activity {
     private static final int GREEN = 0xFF2BB673;
     private static final int GREY = 0xFF7A8594;
 
-    private static final int PERM_FINE = 21, PERM_BG = 22;
+    private static final int PERM_FINE = 21, PERM_BG = 22, PERM_STORE = 23;
+    private static final int SHORT = 6;
+    private LinearLayout xferCard;
+    private TextView xferHead, xferMore;
+    private XferView xfers;
+    private boolean showAll = false;
+    private Boolean drawnOn = null;
     private ImageView power;
     private Switch swAuto, swSort;
-    private TextView autoInfo, sortInfo, powerLabel, addr, folder, stats, hint;
+    private TextView autoInfo, sortInfo, powerLabel, addr, folder, hint;
     private FrameLayout powerBox;
-    private boolean startAfterPick = false;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
-        @Override public void run() { refresh(); h.postDelayed(this, 700); }
+        @Override public void run() { refresh(); h.postDelayed(this, UploadService.busy() ? 250 : 700); }
     };
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
@@ -91,7 +96,7 @@ public class MainActivity extends Activity {
         powerBox.setClickable(true);
         powerBox.setOnTouchListener((v, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) v.setBackground(neu(true, true, 999));
-            else if (e.getAction() == MotionEvent.ACTION_CANCEL) refresh();
+            else if (e.getAction() == MotionEvent.ACTION_CANCEL) { drawnOn = null; refresh(); }
             return false;
         });
         powerBox.setOnClickListener(v -> toggle());
@@ -100,6 +105,31 @@ public class MainActivity extends Activity {
         hint = text("", 14, GREY, false);
         hint.setPadding(0, dp(10), 0, dp(16));
         col.addView(hint);
+
+        // --- Fayllar ro'yxati ---
+        xferCard = new LinearLayout(this);
+        xferCard.setOrientation(LinearLayout.VERTICAL);
+        xferCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+        xferCard.setBackground(neu(false, false, 22));
+        LinearLayout head = new LinearLayout(this);
+        xferHead = text("", 15, 0xFF263238, true);
+        xferHead.setGravity(Gravity.START);
+        head.addView(xferHead, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView clr = text("Tozalash", 14, 0xFF1E88E5, true);
+        clr.setPadding(dp(10), dp(4), dp(6), dp(4));
+        clr.setOnClickListener(v -> { UploadService.clearLog(); refresh(); });
+        head.addView(clr);
+        head.setPadding(dp(6), 0, 0, dp(6));
+        xferCard.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        xfers = new XferView(this);
+        xferCard.addView(xfers, new LinearLayout.LayoutParams(-1, -2));
+        xferMore = text("", 14, 0xFF1E88E5, true);
+        xferMore.setPadding(0, dp(8), 0, dp(4));
+        xferMore.setOnClickListener(v -> { showAll = !showAll; refresh(); });
+        xferCard.addView(xferMore, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(-1, -2);
+        xlp.bottomMargin = dp(16);
+        col.addView(xferCard, xlp);
 
         // --- Ma'lumot kartasi ---
         LinearLayout card = new LinearLayout(this);
@@ -117,11 +147,6 @@ public class MainActivity extends Activity {
         folder = text("—", 18, 0xFF263238, true);
         folder.setGravity(Gravity.START);
         card.addView(folder);
-        card.addView(space(14));
-        stats = text("", 14, GREY, false);
-        stats.setGravity(Gravity.START);
-        card.addView(stats);
-
         // --- Sozlamalar kartasi ---
         col.addView(space(16));
         LinearLayout set = new LinearLayout(this);
@@ -151,7 +176,7 @@ public class MainActivity extends Activity {
 
         col.addView(space(16));
         TextView pick = text("Papkani tanlash", 17, 0xFF1E88E5, true);
-        button(pick, () -> { startAfterPick = false; pickFolder(); });
+        button(pick, this::pickFolder);
         col.addView(pick, new LinearLayout.LayoutParams(-1, -2));
 
         if (Build.VERSION.SDK_INT >= 26 && getSystemService(AppWidgetManager.class).isRequestPinAppWidgetSupported()) {
@@ -169,7 +194,6 @@ public class MainActivity extends Activity {
         col.addView(help);
 
         setContentView(sv);
-        if (Store.folder(this) == null) hint.setText("Avval fayllar tushadigan papkani tanlang");
     }
 
     private Switch sw(String t, boolean on) {
@@ -230,7 +254,9 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
-        if (code == PERM_FINE) {
+        if (code == PERM_STORE) {
+            if (!Store.needsStorage(this)) turnOn();
+        } else if (code == PERM_FINE) {
             if (checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED) askAuto();
         } else if (code == PERM_BG && Store.canReadSsid(this)) {
             if (UploadService.running) UploadService.start(this);
@@ -304,6 +330,10 @@ public class MainActivity extends Activity {
     }
 
     private void turnOn() {
+        if (Store.needsStorage(this)) {
+            requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"}, PERM_STORE);
+            return;
+        }
         UploadService.start(this);
         // Birinchi yoqishda avtomatik rejim uchun ruxsat so'raymiz (bir marta)
         if (Store.auto(this) && !Store.canReadSsid(this) && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
@@ -316,12 +346,6 @@ public class MainActivity extends Activity {
         if (UploadService.running) {
             UploadService.stop(this);
         } else {
-            if (Store.folder(this) == null) {
-                startAfterPick = true;
-                Toast.makeText(this, "Fayllar tushadigan papkani tanlang", Toast.LENGTH_SHORT).show();
-                pickFolder();
-                return;
-            }
             turnOn();
         }
         h.postDelayed(this::refresh, 300);
@@ -338,7 +362,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != PICK || res != RESULT_OK || data == null || data.getData() == null) { startAfterPick = false; return; }
+        if (req != PICK || res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         try {
             getContentResolver().takePersistableUriPermission(u,
@@ -346,8 +370,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
         Store.setFolder(this, u);
         PowerWidget.refresh(this);
-        if (startAfterPick && !UploadService.running) turnOn(); else UploadService.sync(this);
-        startAfterPick = false;
+        UploadService.sync(this);
         refresh();
     }
 
@@ -360,23 +383,26 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         boolean on = UploadService.running;
-        powerBox.setBackground(neu(on, on, 999));
+        if (drawnOn == null || drawnOn != on) { powerBox.setBackground(neu(on, on, 999)); drawnOn = on; }
         power.setColorFilter(on ? GREEN : GREY);
         powerLabel.setTextColor(on ? GREEN : GREY);
         powerLabel.setText(on ? "YOQIQ" : UploadService.watching ? "KUTMOQDA" : "O'CHIQ");
         String ip = Store.ip();
         addr.setText(ip == null ? "Wi‑Fi ulanmagan" : ip + ":" + Store.HTTP_PORT);
         folder.setText(Store.folderName(this));
-        if (Store.folder(this) == null) hint.setText("Avval fayllar tushadigan papkani tanlang");
-        else hint.setText(on ? "Kompyuterdan fayl kutilmoqda…  (o'chirish uchun bosing)" : UploadService.watching ? "Tanish Wi‑Fi'da o'zi yoqiladi.  Hozir yoqish uchun bosing" : "Yoqish uchun bosing");
+        hint.setText(on ? "Kompyuterdan fayl kutilmoqda…  (o'chirish uchun bosing)" : UploadService.watching ? "Tanish Wi‑Fi'da o'zi yoqiladi.  Hozir yoqish uchun bosing" : "Yoqish uchun bosing");
         refreshAuto();
-        StringBuilder s = new StringBuilder();
-        if (UploadService.current != null) s.append("⬇ Qabul qilinmoqda: ").append(UploadService.current)
-                .append("  ").append(UploadService.currentPct).append("%\n");
-        if (UploadService.received > 0) s.append("Qabul qilindi: ").append(UploadService.received).append(" ta fayl\nOxirgisi: ")
-                .append(UploadService.lastFile);
-        stats.setText(s.length() == 0 ? (on ? "Hozircha fayl kelmadi" : "") : s.toString());
-        stats.setVisibility(stats.getText().length() == 0 ? View.GONE : View.VISIBLE);
+        java.util.List<UploadService.Xfer> all = UploadService.transfers();
+        xferCard.setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!all.isEmpty()) {
+            int ok = 0;
+            for (UploadService.Xfer x : all) if (x.state == UploadService.Xfer.OK) ok++;
+            boolean busy = UploadService.busy();
+            xferHead.setText("Qabul qilindi: " + ok + " ta" + (busy && UploadService.waiting > 0 ? "  •  navbatda " + UploadService.waiting + " ta" : ""));
+            xferMore.setVisibility(all.size() > SHORT ? View.VISIBLE : View.GONE);
+            xferMore.setText(showAll ? "Qisqartirish" : "Hammasini ko'rsatish (" + all.size() + ")");
+            xfers.show(showAll || all.size() <= SHORT ? all : all.subList(0, SHORT));
+        }
     }
 
     private void refreshAuto() {

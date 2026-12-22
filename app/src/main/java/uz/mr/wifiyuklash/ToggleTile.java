@@ -15,7 +15,7 @@ public class ToggleTile extends TileService {
     public void onClick() {
         if (UploadService.running) {
             UploadService.stop(this);
-        } else if (Store.folder(this) == null) {
+        } else if (Store.needsStorage(this)) {
             openApp();
             return;
         } else {
