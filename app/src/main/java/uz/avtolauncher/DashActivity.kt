@@ -800,7 +800,7 @@ class DashActivity : Activity() {
                     BgPlayService.refresh(this)
                     Diag.log("AvtoVideo: boshqa ilova ochildi — fonda ovoz davom etmoqda")
                 }
-            }            }
+            }
             web.onPause()
         } else if (!webAway) {
             if (bgPlayEnabled() && ytPlaying && !isFinishing) {
