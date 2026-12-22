@@ -226,8 +226,11 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Joylashuv ruxsati kerak")
                     .setMessage("Ilova qaysi Wi‑Fi'ga ulanganini bilishi uchun Android «Joylashuv» ruxsatini talab qiladi. "
                             + "Joylashuvingiz saqlanmaydi va hech qayerga yuborilmaydi.\n\nKeyingi oynada «Aniq» (Точное) joylashuvni qoldirib, ruxsat bering.")
-                    .setPositiveButton("Davom etish", (d, w) -> requestPermissions(new String[]{
-                            "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"}, PERM_FINE))
+                    .setPositiveButton("Davom etish", (d, w) -> {
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("reqFine", true).apply();
+                        requestPermissions(new String[]{
+                            "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"}, PERM_FINE);
+                    })
                     .setNegativeButton("Keyinroq", null).show();
         } else if (!Store.canReadSsid(this)) {
             new AlertDialog.Builder(this).setTitle("Yana bitta qadam")
@@ -282,7 +285,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean denied() {
-        return getPreferences(MODE_PRIVATE).getBoolean("asked", false)
+        return getPreferences(MODE_PRIVATE).getBoolean("reqFine", false)
                 && checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED
                 && !shouldShowRequestPermissionRationale("android.permission.ACCESS_FINE_LOCATION");
     }
