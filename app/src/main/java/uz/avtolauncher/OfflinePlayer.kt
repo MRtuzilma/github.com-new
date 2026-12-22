@@ -81,11 +81,19 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     private var bgMp: android.media.MediaPlayer? = null
     val inBackground: Boolean get() = bgMp != null
 
+    private var lastPos = 0
+    private var lastPlayAt = 0L
+
+    /** Hozir o'ynayaptimi yoki bir lahza oldin o'ynayotgan edimi (ekran yopilayotganda video o'zi to'xtab qoladi). */
+    fun wasPlayingRecently(): Boolean =
+        active && (playing || android.os.SystemClock.uptimeMillis() - lastPlayAt < 1500)
+
     /** Launcher yopildi (boshqa ilova ochildi): o'sha joydan faqat ovoz bilan davom etadi. */
     fun goBackground() {
         if (full || !active || bgMp != null || fullOpen) return
-        if (!video.isPlaying) return
-        val pos = position
+        val now = try { video.isPlaying } catch (e: Exception) { false }
+        if (!now && android.os.SystemClock.uptimeMillis() - lastPlayAt > 1500) return
+        val pos = if (now) position else lastPos
         try { video.pause() } catch (e: Exception) { }
         startBg(pos)
     }
@@ -161,6 +169,9 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     private val tick = object : Runnable {
         override fun run() {
             if (ctl.visibility == View.VISIBLE && active) updateTime()
+            if (active && bgMp == null) try {
+                if (video.isPlaying) { lastPos = video.currentPosition; lastPlayAt = android.os.SystemClock.uptimeMillis() }
+            } catch (e: Exception) { }
             handler.postDelayed(this, 500)
         }
     }

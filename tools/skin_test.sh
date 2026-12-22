@@ -93,7 +93,7 @@ waitdiag "AvtoVideo papkasidan qo'yilmoqda" "TARMOQ YO'Q -> AvtoVideo"
 sleep 4
 # Boshqa ilova ochilganda AvtoVideo ovozi davom etishi kerak
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 8
-diag | grep -c "fonda ovoz davom" | sed 's/^/FONDA DAVOM YOZUVI: /'
+diag | grep -E "fonda ovoz|yopilmoqda" | tail -3 | sed "s/^/FON: /"
 adb shell dumpsys audio | grep -iE "state:started" | head -3 | sed 's/^/AUDIO: /'
 adb exec-out screencap -p > $OUT/o5_boshqa_ilova.png
 adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 6

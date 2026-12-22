@@ -792,7 +792,8 @@ class DashActivity : Activity() {
         web.url?.let { prefs().edit().putString("url", it).apply() }
         if (offOn() && !isFinishing) {
             // AvtoVideo: boshqa ilova ochilganda ovoz bilan davom etadi
-            if (bgPlayEnabled() && offline.playing) {
+            Diag.log("AvtoVideo: launcher yopilmoqda (o'ynayapti=${offline.wasPlayingRecently()}, fon=${bgPlayEnabled()})")
+            if (bgPlayEnabled() && offline.wasPlayingRecently()) {
                 offline.goBackground()
                 if (offline.inBackground) {
                     startBgPlay()
