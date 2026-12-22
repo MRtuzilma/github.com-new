@@ -14,6 +14,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - run: |
+          sudo apt-get install -y imagemagick >/dev/null
           chmod +x gradlew && ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk WiFiYuklash.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -24,7 +25,5 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_5
+          disable-animations: true
           script: python3 -u test/emu.py
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: shots, path: shots }

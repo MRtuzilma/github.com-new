@@ -11,9 +11,15 @@ def nodes():
     except Exception: return []
 def tap(rx,tries=12,must=True):
     for _ in range(tries):
-        for e in nodes():
+        ns=nodes()
+        if any("isn't responding" in e.get('text','') for e in ns): rx0,rx=rx,'^Wait$'
+        else: rx0=None
+        for e in ns:
             if re.search(rx,e.get('text','')) or re.search(rx,e.get('content-desc','')):
-                a=list(map(int,re.findall(r'\d+',e.get('bounds')))); sh(f'input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}'); time.sleep(2); print('tap',rx); return True
+                a=list(map(int,re.findall(r'\d+',e.get('bounds')))); sh(f'input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}'); time.sleep(2); print('tap',rx)
+                if rx0: rx=rx0; break
+                return True
+        if rx0: rx=rx0
         time.sleep(1)
     shot('NOTFOUND'); print('topilmadi',rx,[e.get('text') for e in nodes() if e.get('text')])
     if must: fails.append('tap '+rx)
@@ -31,9 +37,17 @@ def wait(want,sec):
 def put(path,data):
     r=urllib.request.Request('http://127.0.0.1:18765/upload?path='+urllib.request.quote(path,safe=''),data=data,method='PUT')
     return urllib.request.urlopen(r,timeout=120).read().decode()
+def dump():
+    import base64,glob
+    f=sorted(glob.glob('shots/*.png'))
+    subprocess.run(['montage','-label','%f']+f+['-resize','250x','-tile','7x','-geometry','+4+4','-quality','72','sheet.jpg'])
+    b=base64.b64encode(open('sheet.jpg','rb').read()).decode()
+    for k in range(0,len(b),3000): print('B64:'+b[k:k+3000])
+import atexit; atexit.register(dump)
 P='uz.mr.wifiyuklash'
 subprocess.run(['adb','install','-r','WiFiYuklash.apk'],check=True)
 subprocess.run(['adb','forward','tcp:18765','tcp:8765'])
+sh('settings put global hide_error_dialogs 1'); time.sleep(25)
 sh('mkdir -p /sdcard/Kompyuter'); sh('settings put secure location_mode 3')
 sh(f'pm grant {P} android.permission.POST_NOTIFICATIONS')
 sh(f'am start -n {P}/.MainActivity'); time.sleep(5); shot('ochildi')
