@@ -91,6 +91,14 @@ sleep 5
 adb shell svc wifi disable; adb shell svc data disable
 waitdiag "AvtoVideo papkasidan qo'yilmoqda" "TARMOQ YO'Q -> AvtoVideo"
 sleep 4
+# Boshqa ilova ochilganda AvtoVideo ovozi davom etishi kerak
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 8
+diag | grep -c "fonda ovoz davom" | sed 's/^/FONDA DAVOM YOZUVI: /'
+adb shell dumpsys audio | grep -iE "state:started" | head -3 | sed 's/^/AUDIO: /'
+adb exec-out screencap -p > $OUT/o5_boshqa_ilova.png
+adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 6
+diag | grep -c "launcherga qaytildi" | sed 's/^/QAYTISH YOZUVI: /'
+sleep 4
 adb exec-out screencap -p > $OUT/o1_list.png
 # Kattalashtirish: video ustida tepaga surish
 W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); WW=${W%x*}; HH=${W#*x}

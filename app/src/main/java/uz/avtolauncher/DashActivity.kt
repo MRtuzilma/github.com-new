@@ -523,7 +523,10 @@ class DashActivity : Activity() {
             videoClip.addView(it, VideoControls.lp())
         }
         offline = OfflinePlayer(this).also {
-            it.onState = { updatePlayIcon(); updateAvtoBtn() }
+            it.onState = {
+                updatePlayIcon(); updateAvtoBtn()
+                if (it.inBackground) { BgPlayService.title = "🎞 " + it.currentTitle; BgPlayService.playing = it.playing; BgPlayService.refresh(this) }
+            }
             it.onTwoFingerTap = { blackOut() }
             videoClip.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
@@ -698,6 +701,7 @@ class DashActivity : Activity() {
         web.resumeTimers()
         handler.postDelayed(webWatch, 4000)
         BgPlayService.stop(this) // launcher ko'rinib turibdi — fon xizmati kerak emas
+        if (offline.inBackground) { offline.goForeground(); Diag.log("AvtoVideo: launcherga qaytildi — video davom etmoqda") }
         val tf = IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_DATE_CHANGED)
@@ -786,7 +790,19 @@ class DashActivity : Activity() {
         handler.removeCallbacks(statsTick)
         // Ekran butunlay ko'rinmay qolganda video to'xtaydi. Navigator yonida tursa — to'xtamaydi.
         web.url?.let { prefs().edit().putString("url", it).apply() }
-        if (!webAway) {
+        if (offOn() && !isFinishing) {
+            // AvtoVideo: boshqa ilova ochilganda ovoz bilan davom etadi
+            if (bgPlayEnabled() && offline.playing) {
+                offline.goBackground()
+                if (offline.inBackground) {
+                    startBgPlay()
+                    BgPlayService.title = "🎞 " + offline.currentTitle
+                    BgPlayService.refresh(this)
+                    Diag.log("AvtoVideo: boshqa ilova ochildi — fonda ovoz davom etmoqda")
+                }
+            }            }
+            web.onPause()
+        } else if (!webAway) {
             if (bgPlayEnabled() && ytPlaying && !isFinishing) {
                 // Fon rejimi: WebView to'xtatilmaydi, musiqa davom etadi
                 startBgPlay()
@@ -3007,7 +3023,7 @@ class DashActivity : Activity() {
                 when (a) {
                     BgPlayService.ACTION_PREV -> if (offOn()) offline.prev() else web.evaluateJavascript(YT_PREV_JS, null)
                     BgPlayService.ACTION_NEXT -> if (offOn()) offline.next() else web.evaluateJavascript(YT_NEXT_JS, null)
-                    BgPlayService.ACTION_TOGGLE -> if (ytPlaying) ytPause() else ytPlay()
+                    BgPlayService.ACTION_TOGGLE -> if (offOn()) offline.toggle() else if (ytPlaying) ytPause() else ytPlay()
                     BgPlayService.ACTION_STOP -> {
                         ytPause()
                         handler.postDelayed({ if (!hasWindowFocus()) web.onPause() }, 400)

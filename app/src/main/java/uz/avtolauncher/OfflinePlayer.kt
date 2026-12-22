@@ -73,7 +73,76 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     private var filled = false
     private var vw = 0
     private var vh = 0
-    val playing: Boolean get() = fwd()?.playing ?: (active && video.isPlaying)
+    val playing: Boolean get() = bgMp?.let { try { it.isPlaying } catch (e: Exception) { false } } ?: fwd()?.playing ?: (active && video.isPlaying)
+    /** Hozirgi fayl nomi (fon bildirishnomasi uchun). */
+    val currentTitle: String get() = list.getOrNull(idx)?.title ?: "AvtoVideo"
+
+    // ---- Fon rejimi: boshqa ilova ochilganda video ko'rinmaydi, lekin ovoz davom etadi ----
+    private var bgMp: android.media.MediaPlayer? = null
+    val inBackground: Boolean get() = bgMp != null
+
+    /** Launcher yopildi (boshqa ilova ochildi): o'sha joydan faqat ovoz bilan davom etadi. */
+    fun goBackground() {
+        if (full || !active || bgMp != null || fullOpen) return
+        if (!video.isPlaying) return
+        val pos = position
+        try { video.pause() } catch (e: Exception) { }
+        startBg(pos)
+    }
+
+    private fun startBg(pos: Int) {
+        val item = list.getOrNull(idx) ?: return
+        releaseBg()
+        val mp = android.media.MediaPlayer()
+        try {
+            mp.setAudioAttributes(android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            mp.setWakeMode(context, android.os.PowerManager.PARTIAL_WAKE_LOCK)
+            mp.setDataSource(context, item.uri)
+            mp.setOnPreparedListener { p ->
+                if (bgMp !== p) return@setOnPreparedListener
+                if (pos > 0) p.seekTo(pos)
+                p.start()
+                onState?.invoke()
+            }
+            mp.setOnCompletionListener { p -> if (bgMp === p) bgStep(1) }
+            mp.setOnErrorListener { p, _, _ ->
+                if (bgMp === p) handler.postDelayed({ if (bgMp === p) bgStep(1) }, 500)
+                true
+            }
+            bgMp = mp
+            mp.prepareAsync()
+        } catch (e: Exception) {
+            bgMp = null
+            try { mp.release() } catch (x: Exception) { }
+        }
+    }
+
+    private fun bgStep(d: Int) {
+        if (list.isEmpty()) return
+        idx = (idx + d + list.size) % list.size
+        prefs.edit().putInt("offline_idx", idx).apply()
+        title.text = (if (list[idx].video) "🎬 " else "🎵 ") + list[idx].title
+        startBg(0)
+        onState?.invoke()
+    }
+
+    private fun releaseBg() {
+        val mp = bgMp ?: return
+        bgMp = null
+        try { mp.stop() } catch (e: Exception) { }
+        try { mp.release() } catch (e: Exception) { }
+    }
+
+    /** Launcherga qaytildi: video o'sha joydan, o'sha holatda davom etadi. */
+    fun goForeground() {
+        val mp = bgMp ?: return
+        val pos = try { mp.currentPosition } catch (e: Exception) { 0 }
+        val pl = try { mp.isPlaying } catch (e: Exception) { true }
+        releaseBg()
+        if (active) play(pos, pl)
+    }
     val position: Int get() = try { video.currentPosition } catch (e: Exception) { 0 }
     /** O'ynash holati o'zgarganda (launcher tugmasi belgisi uchun). */
     var onState: (() -> Unit)? = null
@@ -587,6 +656,7 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
 
     fun stop() {
         if (fullOpen) FullOfflineActivity.Link.current?.closeFull()
+        releaseBg()
         if (!active) return
         active = false
         try { video.stopPlayback() } catch (e: Exception) { }
@@ -656,6 +726,7 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     private fun fwd(): OfflinePlayer? = if (!full && fullOpen) FullOfflineActivity.Link.current?.player else null
 
     fun next() {
+        if (bgMp != null) { bgStep(1); return }
         fwd()?.let { it.next(); return }
         if (list.isEmpty()) return
         idx = (idx + 1) % list.size
@@ -663,6 +734,10 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     }
 
     fun prev() {
+        bgMp?.let { mp ->
+            if (try { mp.currentPosition } catch (e: Exception) { 0 } > 3000) { try { mp.seekTo(0) } catch (e: Exception) { }; return }
+            bgStep(-1); return
+        }
         fwd()?.let { it.prev(); return }
         if (list.isEmpty()) return
         // 3 soniyadan ko'p o'ynagan bo'lsa — shu faylning boshiga, aks holda oldingisiga
@@ -672,6 +747,10 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
     }
 
     fun toggle() {
+        bgMp?.let { mp ->
+            try { if (mp.isPlaying) mp.pause() else mp.start() } catch (e: Exception) { }
+            onState?.invoke(); return
+        }
         fwd()?.let { it.toggle(); return }
         if (!active) return
         if (video.isPlaying) { video.pause(); btnPlay.setImageResource(R.drawable.ic_play) }
@@ -679,8 +758,8 @@ class OfflinePlayer(ctx: Context, private val full: Boolean = false) : FrameLayo
         onState?.invoke()
     }
 
-    fun pause() { fwd()?.let { it.pause(); return }; if (active && video.isPlaying) toggle() }
-    fun resume() { fwd()?.let { it.resume(); return }; if (active && !video.isPlaying) toggle() }
+    fun pause() { if (bgMp != null) { if (playing) toggle(); return }; fwd()?.let { it.pause(); return }; if (active && video.isPlaying) toggle() }
+    fun resume() { if (bgMp != null) { if (!playing) toggle(); return }; fwd()?.let { it.resume(); return }; if (active && !video.isPlaying) toggle() }
     fun seekBy(ms: Int) {
         fwd()?.let { it.seekBy(ms); return }
         if (active) { video.seekTo((video.currentPosition + ms).coerceAtLeast(0)); updateTime() }
