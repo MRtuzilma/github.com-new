@@ -56,6 +56,7 @@ tap("O'CHIQ"); tap('(?i)keyinroq'); shot('yoqildi1')
 check('papkasiz yoqildi', wait(True,15)); print(info(), put('Bir.mp3',b'1'), put('Bir.mp3',b'2'), put('Jild/a.txt',b'3'))
 ls=sh('cd "/sdcard/Download/WiFi Yuklash" && find . -type f | sort'); print(ls)
 check("o'zi papka yaratdi", sorted(ls.split())==sorted('./Jild/a.txt ./mp3/Bir (1).mp3 ./mp3/Bir.mp3'.split()))
+pg=urllib.request.urlopen('http://127.0.0.1:18765/').read().decode(); check('sahifa', pg==open('app/src/main/assets/index.html').read())
 # sekin yuklash paytida ekran
 import threading,socket
 def slow():

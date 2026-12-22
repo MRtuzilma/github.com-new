@@ -382,17 +382,18 @@ public class UploadService extends Service {
             int q = target.indexOf('?');
             if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
 
-            if (method.equals("OPTIONS")) { send(out, 204, "text/plain", ""); return; }
             if (method.equals("GET") && path.equals("/info")) {
                 send(out, 200, "application/json", "{\"name\":\"" + esc(Build.MANUFACTURER + " " + Build.MODEL)
                         + "\",\"folder\":\"" + esc(Store.folderName(this)) + "\"}");
                 return;
             }
             if (method.equals("GET") && (path.equals("/") || path.equals("/index.html"))) {
-                send(out, 200, "text/html; charset=utf-8", PAGE);
+                send(out, 200, "text/html; charset=utf-8", asset("index.html"));
                 return;
             }
-            if ((method.equals("PUT") || method.equals("POST")) && path.equals("/upload")) {
+            if (method.equals("GET") && path.equals("/icon.svg")) { send(out, 200, "image/svg+xml", asset("icon.svg")); return; }
+            if (method.equals("GET") && path.equals("/app.webmanifest")) { send(out, 200, "application/manifest+json", asset("app.webmanifest")); return; }
+            if (method.equals("PUT") && path.equals("/upload")) {
                 String rel = param(query, "path");
                 long len = Long.parseLong(h.getOrDefault("content-length", "-1"));
                 if (rel == null || rel.isEmpty() || len < 0) { send(out, 400, "text/plain", "path yoki hajm yo'q"); return; }
@@ -433,8 +434,7 @@ public class UploadService extends Service {
         byte[] b = body.getBytes(StandardCharsets.UTF_8);
         String st = code == 200 ? "OK" : code == 204 ? "No Content" : code == 400 ? "Bad Request" : code == 500 ? "Error" : "Not Found";
         String head = "HTTP/1.1 " + code + " " + st + "\r\nContent-Type: " + type + "\r\nContent-Length: " + b.length
-                + "\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, PUT, POST, OPTIONS\r\n"
-                + "Access-Control-Allow-Headers: *\r\nConnection: close\r\n\r\n";
+                + "\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
         out.write(head.getBytes(StandardCharsets.UTF_8));
         out.write(b);
         out.flush();
@@ -569,27 +569,14 @@ public class UploadService extends Service {
         }
     }
 
-    // Brauzer orqali ham yuborish mumkin bo'lsin (kompyuterda dastur bo'lmasa)
-    private static final String PAGE = "<!doctype html><html><head><meta charset=utf-8>"
-            + "<meta name=viewport content='width=device-width,initial-scale=1'><title>WiFi Yuklash</title>"
-            + "<style>body{font-family:Segoe UI,Arial;background:#eef1f5;margin:0;display:flex;justify-content:center}"
-            + ".b{margin:40px 16px;max-width:560px;width:100%}h1{color:#1e88e5;font-size:26px}"
-            + "#z{border:3px dashed #1e88e5;border-radius:22px;background:#fff;padding:60px 20px;text-align:center;"
-            + "font-size:20px;color:#456;cursor:pointer;box-shadow:6px 6px 14px #cfd5dd,-6px -6px 14px #fff}"
-            + "#z.o{background:#e3f0ff}.r{margin:8px 0;padding:10px 14px;background:#fff;border-radius:12px}"
-            + "progress{width:100%;height:14px}</style></head><body><div class=b><h1>WiFi Yuklash</h1>"
-            + "<div id=z>Fayllarni shu yerga tashlang<br>yoki bosib tanlang</div><input id=f type=file multiple hidden>"
-            + "<div id=l></div></div><script>"
-            + "var z=document.getElementById('z'),f=document.getElementById('f'),l=document.getElementById('l'),q=[],busy=0;"
-            + "z.onclick=function(){f.click()};f.onchange=function(){add(f.files);f.value=''};"
-            + "z.ondragover=function(e){e.preventDefault();z.className='o'};z.ondragleave=function(){z.className=''};"
-            + "z.ondrop=function(e){e.preventDefault();z.className='';add(e.dataTransfer.files)};"
-            + "function add(fs){for(var i=0;i<fs.length;i++)q.push(fs[i]);next()}"
-            + "function next(){if(busy||!q.length)return;busy=1;var file=q.shift(),d=document.createElement('div');"
-            + "d.className='r';d.innerHTML=file.name+'<progress max=100 value=0></progress>';l.prepend(d);"
-            + "var x=new XMLHttpRequest();x.open('PUT','/upload?path='+encodeURIComponent(file.name));"
-            + "x.upload.onprogress=function(e){d.lastChild.value=e.loaded*100/e.total};"
-            + "x.onload=function(){d.innerHTML=(x.status==200?'✅ ':'❌ ')+file.name;busy=0;next()};"
-            + "x.onerror=function(){d.innerHTML='❌ '+file.name;busy=0;next()};x.send(file)}"
-            + "</script></body></html>";
+    /** Brauzer sahifasi: kompyuterga hech narsa o'rnatmasdan yuborish uchun. */
+    private String asset(String name) throws IOException {
+        try (InputStream a = getAssets().open(name)) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = a.read(buf)) > 0) b.write(buf, 0, n);
+            return b.toString("UTF-8");
+        }
+    }
 }

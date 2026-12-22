@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         card.setBackground(neu(false, false, 22));
         col.addView(card, new LinearLayout.LayoutParams(-1, -2));
 
-        card.addView(label("Telefon manzili"));
+        card.addView(label("Kompyuter brauzerida shu manzilni oching"));
         addr = text("—", 20, 0xFF263238, true);
         addr.setGravity(Gravity.START);
         card.addView(addr);
@@ -188,8 +188,8 @@ public class MainActivity extends Activity {
         }
 
         col.addView(space(18));
-        TextView help = text("Telefon va kompyuter bitta Wi‑Fi'da bo'lishi kerak. Kompyuterda «WiFi Yuklash» dasturini "
-                + "oching — telefon o'zi topiladi.", 13, GREY, false);
+        TextView help = text("Telefon va kompyuter bitta Wi‑Fi'da bo'lishi kerak. Kompyuterda Chrome yoki Edge'ni ochib, "
+                + "yuqoridagi manzilni yozing va fayllarni sahifaga tashlang.", 13, GREY, false);
         help.setGravity(Gravity.START);
         col.addView(help);
 
@@ -391,7 +391,7 @@ public class MainActivity extends Activity {
         powerLabel.setTextColor(on ? GREEN : GREY);
         powerLabel.setText(on ? "YOQIQ" : UploadService.watching ? "KUTMOQDA" : "O'CHIQ");
         String ip = Store.ip();
-        addr.setText(ip == null ? "Wi‑Fi ulanmagan" : ip + ":" + Store.HTTP_PORT);
+        addr.setText(ip == null ? "Wi‑Fi ulanmagan" : "http://" + ip + ":" + Store.HTTP_PORT);
         folder.setText(Store.folderName(this));
         hint.setText(on ? "Kompyuterdan fayl kutilmoqda…  (o'chirish uchun bosing)" : UploadService.watching ? "Tanish Wi‑Fi'da o'zi yoqiladi.  Hozir yoqish uchun bosing" : "Yoqish uchun bosing");
         refreshAuto();

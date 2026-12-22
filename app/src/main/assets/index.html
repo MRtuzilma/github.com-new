@@ -1,0 +1,91 @@
+<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WiFi Yuklash</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="manifest" href="/app.webmanifest"><meta name="theme-color" content="#F3F5F9">
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:13px "Segoe UI",system-ui,Arial,sans-serif;background:#F3F5F9;color:#232D3B;display:flex;justify-content:center;user-select:none}
+#app{width:100%;max-width:720px;height:100%;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+header{display:flex;align-items:center;gap:10px}
+#dot{width:10px;height:10px;border-radius:50%;background:#E0A030;box-shadow:0 0 0 4px #e0a03033;margin:0 4px;flex:none}
+#dot.on{background:#1FA867;box-shadow:0 0 0 4px #1fa86733}#dot.off{background:#D93A36;box-shadow:0 0 0 4px #d93a3633}
+#who{min-width:0}#who b{display:block;font-size:14.5px}#who b,#st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#st{color:#5f6b7b;font-size:12px}
+#box{flex:1;min-height:0;background:#fff;border:1px solid #D9DFE8;border-radius:12px;padding:5px;overflow-y:auto;scrollbar-width:thin}
+#box.over{background:#E6F2FF;border:2px solid #1E88E5;padding:4px}
+#empty{height:100%;width:100%;border:0;background:none;font:inherit;color:#5f6b7b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+#empty b{font-size:16px;color:#232D3B}
+.r{position:relative;display:flex;align-items:center;gap:7px;height:24px;padding:0 5px;border-radius:6px;overflow:hidden}
+.r:hover{background:#F1F4F8}.r>*{position:relative}
+.bar{position:absolute!important;left:0;top:0;bottom:0;width:0;background:#B9DBFA;border-bottom:2px solid #1E88E5;display:none}
+.s .bar{display:block}.s{background:#ECF4FD!important}
+.e{width:32px;height:15px;border-radius:4px;color:#fff;font:700 9px/15px "Segoe UI",Arial;text-align:center;flex:none}
+.n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.z{color:#5f6b7b;font-size:11.5px}
+.p{width:38px;text-align:right;font-weight:600;color:#7b8696}.s .p{color:#1668B8}.d .n{color:#5f6b7b}.d .p{color:#1FA867}.x .n,.x .p{color:#D93A36}.x{cursor:pointer}
+.c{border:0;background:none;color:#5f6b7b;font-size:15px;line-height:1;width:20px;height:22px;padding:0;cursor:pointer;opacity:0}.r:hover .c,.c:focus-visible{opacity:1}.c:hover{color:#D93A36}
+#foot{font-size:12px;color:#5f6b7b;min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tot{height:4px;border-radius:2px;background:#DDE3EB;overflow:hidden;visibility:hidden}#tot i{display:block;height:100%;width:0;background:#1E88E5}
+#btn{display:flex;gap:10px}
+#btn button{flex:1;height:34px;border:0;border-radius:10px;font:600 13px "Segoe UI",Arial;color:#232D3B;background:linear-gradient(#fff,#F4F7FB);box-shadow:-2px -2px 5px #fff,2px 3px 6px #7c8ba359;cursor:pointer}
+#btn button:first-child{background:#1976D2;color:#fff}#btn button:active{box-shadow:inset 2px 2px 5px #7c8ba380;transform:translateY(1px)}
+button:focus-visible{outline:2px solid #1E88E5;outline-offset:2px}
+</style></head><body><div id="app">
+<header><span id="dot"></span><div id="who"><b id="nm">WiFi Yuklash</b><div id="st">Telefonga ulanilmoqda…</div></div></header>
+<div id="box"><button id="empty"><b>Fayllarni shu yerga tashlang</b>yoki bosib tanlang</button><div id="list"></div></div>
+<div id="foot" role="status"></div><div id="tot"><i></i></div>
+<div id="btn"><button id="bf">+ Fayl</button><button id="bd">+ Papka</button><button id="bc">Tozalash</button></div>
+<input id="f" type="file" multiple hidden><input id="d" type="file" webkitdirectory hidden></div>
+<script>
+const $=i=>document.getElementById(i),box=$('box'),list=$('list');
+let items=[],cur=null,xhr=null,online=false,speed=0,lb=0,lt=0,scrolled=0,failed=0;
+const COL={'#8E5BD0':'mp3 wav flac m4a ogg','#E05A4E':'mp4 mkv avi mov webm 3gp','#B87415':'jpg jpeg png gif webp heic bmp','#1F9460':'apk exe','#C93B3B':'pdf','#7A6850':'zip rar 7z','#2F6FC9':'doc docx txt','#1E7F4F':'xls xlsx csv'};
+const col=e=>Object.keys(COL).find(k=>COL[k].split(' ').includes(e))||'#6b7787';
+const hum=b=>b<1024?b+' B':b<1048576?Math.round(b/1024)+' KB':b<1073741824?(b/1048576).toFixed(b<10485760?1:0)+' MB':(b/1073741824).toFixed(2)+' GB';
+const foot=(t,c)=>{$('foot').textContent=t;$('foot').style.color=c||''};
+function row(it){
+  const r=document.createElement('div');r.innerHTML='<span class="bar"></span><span class="e"></span><span class="n"></span><span class="z"></span><span class="p"></span><button class="c" aria-label="Olib tashlash">×</button>';
+  const m=it.rel.match(/\.([^.\/]{1,10})$/),e=m?m[1].toLowerCase():'',q=c=>r.querySelector(c);
+  q('.e').textContent=e.slice(0,4).toUpperCase()||'—';q('.e').style.background=col(e);q('.n').textContent=it.rel;q('.n').title=it.rel;q('.z').textContent=hum(it.file.size);
+  it.el=r;it.bar=q('.bar');it.pc=q('.p');
+  q('.c').onclick=v=>{v.stopPropagation();items=items.filter(x=>x!==it);r.remove();it.gone=true;if(cur===it&&xhr)xhr.abort();view()};
+  r.onclick=()=>{if(it.st==='x'){it.old=false;it.tries=0;set(it,'w');next()}};
+  set(it,'w');return r}
+function set(it,s){it.st=s;if(s==='w')it.sent=0;it.el.className='r '+s;it.el.title=s==='x'?(it.err||'')+' — qayta yuborish uchun bosing':'';paint(it)}
+function paint(it){const p=it.st==='d'?100:it.file.size?Math.min(99,Math.floor(it.sent*100/it.file.size)):0;it.bar.style.width=p+'%';it.pc.textContent=it.st==='d'?'✓':it.st==='x'?'xato':p+'%'}
+function view(){$('empty').style.display=items.length?'none':''}
+function add(a){const fr=document.createDocumentFragment();for(const [file,rel] of a){const it={file,rel,tries:0};items.push(it);fr.append(row(it))}list.append(fr);view();next()}
+function next(){
+  if(cur)return;const it=items.find(x=>x.st==='w');
+  if(!it){const b=items.filter(x=>!x.old);if(b.length){const bad=b.filter(x=>x.st==='x').length,ok=b.length-bad;b.forEach(x=>x.old=true);foot(bad?ok+' ta yuborildi, '+bad+' ta xato (qayta yuborish: ustiga bosing)':'Tayyor: '+ok+' ta fayl yuborildi',bad?'#D93A36':'#17814F')}$('tot').style.visibility='hidden';return}
+  if(!online){foot(items.filter(x=>x.st==='w').length+' ta fayl kutmoqda — telefon ulanishi bilan yuboriladi');return}
+  cur=it;set(it,'s');if(Date.now()-scrolled>6000)it.el.scrollIntoView({block:'nearest'});
+  const x=xhr=new XMLHttpRequest();x.open('PUT','/upload?left='+items.filter(q=>q.st==='w').length+'&path='+encodeURIComponent(it.rel));
+  x.setRequestHeader('Content-Type','application/octet-stream');
+  let mark=Date.now();const dog=setInterval(()=>{if(Date.now()-mark>60000)x.abort()},5000);
+  x.upload.onprogress=e=>{it.sent=e.loaded;mark=Date.now();paint(it)};
+  x.onloadend=async()=>{clearInterval(dog);xhr=null;
+    if(it.gone){cur=null;return next()}
+    if(x.status===200){set(it,'d');cur=null;return next()}
+    it.err=x.responseText||'Aloqa uzildi';
+    if(!await ping()){cur=null;set(it,'w');return next()}
+    if(++it.tries<3){set(it,'w');setTimeout(()=>{cur=null;next()},1500)}else{set(it,'x');cur=null;next()}};
+  x.send(it.file)}
+async function ping(){
+  const was=online;try{const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);const j=await(await fetch('/info',{signal:c.signal,cache:'no-store'})).json();clearTimeout(t);online=true;
+    $('nm').textContent=j.name;$('st').textContent='Ulandi  →  '+j.folder;$('dot').className='on'}
+  catch(e){online=false;$('dot').className='off';$('st').textContent='Aloqa yo‘q — telefonda ilova yoqiqmi? Qayta ulanilmoqda…'}
+  if(online&&!was)setTimeout(next);return online}
+setInterval(()=>{if(!cur)ping()},4000);ping();
+setInterval(()=>{if(!cur)return;const b=items.filter(x=>!x.old&&x.st!=='x');let t=0,s=0,n=0;for(const x of b){t+=x.file.size;if(x.st==='d'){s+=x.file.size;n++}else s+=Math.min(x.sent,x.file.size)}
+  const now=Date.now();if(!lt||s<lb||now-lt>3000){lt=now;lb=s}else if(now-lt>=500){const v=(s-lb)*1000/(now-lt);speed=speed?speed*.6+v*.4:v;lt=now;lb=s}
+  const p=t?Math.floor(s*100/t):0,sec=speed>1000?Math.round((t-s)/speed):-1;$('tot').style.visibility='visible';$('tot').firstChild.style.width=p+'%';
+  foot('Jami '+p+'%  •  '+n+'/'+b.length+' ta  •  '+hum(Math.round(speed))+'/s'+(sec<0?'':'  •  '+(sec>=60?Math.floor(sec/60)+' daq ':'')+sec%60+' s'))},250);
+box.addEventListener('wheel',()=>scrolled=Date.now());box.addEventListener('pointerdown',()=>scrolled=Date.now());
+$('empty').onclick=$('bf').onclick=()=>$('f').click();$('bd').onclick=()=>$('d').click();
+$('f').onchange=e=>{add([...e.target.files].map(f=>[f,f.name]));e.target.value=''};
+$('d').onchange=e=>{add([...e.target.files].map(f=>[f,f.webkitRelativePath||f.name]));e.target.value=''};
+$('bc').onclick=()=>{items=items.filter(x=>{if(x.st==='d'||x.st==='x'){x.el.remove();return false}return true});view();if(!cur)foot('')};
+let depth=0;ondragenter=e=>{e.preventDefault();depth++;box.className='over'};ondragleave=()=>{if(--depth<=0){depth=0;box.className=''}};ondragover=e=>e.preventDefault();
+ondrop=async e=>{e.preventDefault();depth=0;box.className='';
+  const en=[...e.dataTransfer.items].filter(i=>i.kind==='file').map(i=>[i.webkitGetAsEntry&&i.webkitGetAsEntry(),i.getAsFile()]),out=[];
+  async function walk(n,pre){if(n.isFile)out.push([await new Promise((a,b)=>n.file(a,b)),pre+n.name]);else{const rd=n.createReader();for(;;){const l=await new Promise((a,b)=>rd.readEntries(a,b));if(!l.length)break;for(const c of l)await walk(c,pre+n.name+'/')}}}
+  for(const [n,f] of en){try{if(n)await walk(n,'');else if(f)out.push([f,f.name])}catch(_){failed++}}add(out)};
+onbeforeunload=e=>{if(cur||items.some(x=>x.st==='w')){e.preventDefault();e.returnValue=''}};
+</script></body></html>
